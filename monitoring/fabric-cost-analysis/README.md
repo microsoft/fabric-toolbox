@@ -20,6 +20,8 @@ FCA has the goal to provide a holistic view specified on Microsoft Fabric aspect
 
 🎬 Demo presentation available on YouTube : [Fabric Cost Analysis](https://youtu.be/6uOlYj_eSzo)
 
+🧪 Quick demo without deploying anything: download [FCA-Demo.pbix](./media/FCA-Demo.pbix) and open it in Power BI Desktop to explore the FCA report with sample **fictive** data (synthetic data, not related to any real environment).
+
 ---
 
 ## 🧱 Architecture

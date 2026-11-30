@@ -117,8 +117,8 @@ table fca
 
 		changedProperty = DisplayFolder
 
-	/// Calculates the sum of EffectiveCost from OneLake relative meters, including the On-Demand OneLake meters
-	measure #OneLake = CALCULATE(SUM(fca[EffectiveCost]),meters[Category] IN {"OneLake","On-Demand OneLake"},meters[Included]=FALSE())
+	/// Calculates the sum of EffectiveCost from OneLake relative meters, without the OnDemand OneLake meters (they are part of OnDemand Cost, and so of the Additional Cost)
+	measure #OneLake = CALCULATE(SUM(fca[EffectiveCost]),meters[Category]="OneLake",meters[Included]=FALSE(),KEEPFILTERS(FILTER(ALL(meters[Name]), [Meter Is OnDemand] = 0)))
 		displayFolder: measures
 		lineageTag: 7e8285be-14f6-4663-9d49-f5183b8ca80d
 
@@ -140,8 +140,8 @@ table fca
 
 		changedProperty = DisplayFolder
 
-	/// Calculates the sum of Pause Cost and Spark Auto Scale
-	measure #OtherPAYG = [#PauseCost]+[#SparkAutoScale]+[#CapacityAutoScale]
+	/// Calculates the Additional Cost: the sum of Pause Cost, Spark Auto Scale, Capacity Overage and OnDemand Cost
+	measure #OtherPAYG = [#PauseCost]+[#SparkAutoScale]+[#CapacityAutoScale]+[OnDemand Cost]
 		displayFolder: measures
 		lineageTag: c190a166-984d-4729-a7dc-f4de903108ad
 
@@ -430,7 +430,7 @@ table fca
 
 		changedProperty = DisplayFolder
 
-	/// Sum of the EffectiveCost of all the OnDemand meters (Meter Is OnDemand = 1: category starting with On-Demand, or name ending with OD On-Demand Usage CU). It reuses the Meter Cost OnDemand calculation and follows the current filters (date, subscription, region, capacity, tags...). It is shown in the Additional Cost Details table of the Home page.
+	/// Sum of the EffectiveCost of all the OnDemand meters (Meter Is OnDemand = 1: category starting with On-Demand, or name ending with OD On-Demand Usage CU). It reuses the Meter Cost OnDemand calculation and follows the current filters (date, subscription, region, capacity, tags...). It is part of the Additional Cost (#OtherPAYG) and is shown in the Additional Cost Details table of the Home page.
 	measure 'OnDemand Cost' = [Meter Cost OnDemand] + 0
 		displayFolder: measures
 		lineageTag: afcdc5e6-864d-4764-b4f4-e5972583148c
@@ -441,17 +441,17 @@ table fca
 				"EUR", "\€#,0.00;(\€#,0.00);\€#,0.00",
 				"#,0.00;(#,0.00);#,0.00")
 
-	/// 1 when a row of the Additional Cost Details table of the Home page has an Additional Cost or an OnDemand Cost, 0 otherwise. Used as the visual filter (= 1) of the table, so that the categories that only have OnDemand cost are listed too.
-	measure 'Additional Cost Details Check' = IF([#OtherPAYG] > 0 || [OnDemand Cost] > 0, 1, 0)
+	/// 1 when a row of the Additional Cost Details table of the Home page has an Additional Cost (which includes the OnDemand Cost), 0 otherwise. Used as the visual filter (= 1) of the table.
+	measure 'Additional Cost Details Check' = IF([#OtherPAYG] > 0, 1, 0)
 		formatString: 0
 		isHidden
 		displayFolder: measures
 		lineageTag: b77440ca-9362-4f37-8123-ddc814cafb79
 
-	/// OneLake cost without the OnDemand meters (the OnDemand OneLake meters are part of OnDemand Cost). Used by the Cost details chart of the Summary page so that its segments (Reservation, PAYG, Additional Cost, OneLake and OnDemand) never overlap and add up to the total cost. The Home page keeps #OneLake, which includes the OnDemand OneLake meters.
-	measure 'OneLake excl. OnDemand' = CALCULATE([#OneLake], KEEPFILTERS(FILTER(ALL(meters[Name]), [Meter Is OnDemand] = 0)))
+	/// Additional Cost without the OnDemand Cost (Pause Cost, Spark Auto Scale and Capacity Overage). Used by the Cost details chart of the Summary page, which shows the OnDemand Cost as its own segment, so that its segments (Reservation, PAYG, Additional Cost, OneLake and OnDemand) never overlap and add up to the total cost.
+	measure 'Additional Cost excl. OnDemand' = [#OtherPAYG] - [OnDemand Cost]
 		displayFolder: measures
-		lineageTag: 94cca5dc-c9a7-4f6c-aa77-0a94a1245eaa
+		lineageTag: d21fccf9-3761-4d84-9fe0-25a8fb02d422
 
 		formatStringDefinition =
 				SWITCH( MAX(fca[BillingCurrency]),

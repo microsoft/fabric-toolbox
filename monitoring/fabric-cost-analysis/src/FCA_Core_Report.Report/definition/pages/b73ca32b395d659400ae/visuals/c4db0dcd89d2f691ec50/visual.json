@@ -72,10 +72,10 @@
                       "Entity": "fca"
                     }
                   },
-                  "Property": "#OtherPAYG"
+                  "Property": "Additional Cost excl. OnDemand"
                 }
               },
-              "queryRef": "fca.#OtherPAYG",
+              "queryRef": "fca.Additional Cost excl. OnDemand",
               "nativeQueryRef": "Additional Cost",
               "displayName": "Additional Cost"
             },
@@ -87,10 +87,10 @@
                       "Entity": "fca"
                     }
                   },
-                  "Property": "OneLake excl. OnDemand"
+                  "Property": "#OneLake"
                 }
               },
-              "queryRef": "fca.OneLake excl. OnDemand",
+              "queryRef": "fca.#OneLake",
               "nativeQueryRef": "OneLake",
               "displayName": "OneLake"
             },
@@ -353,7 +353,7 @@
             }
           },
           "selector": {
-            "metadata": "fca.OneLake excl. OnDemand"
+            "metadata": "fca.#OneLake"
           }
         },
         {
@@ -371,7 +371,7 @@
             }
           },
           "selector": {
-            "metadata": "fca.#OtherPAYG"
+            "metadata": "fca.Additional Cost excl. OnDemand"
           }
         },
         {
