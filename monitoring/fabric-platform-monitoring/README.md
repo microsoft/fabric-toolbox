@@ -3,28 +3,39 @@
 
 # Introduction 
 
-Platform administrators face the challenge of observing the activities within the entire platform. There are multiple sources that provide information, such as capacity events, gateway logs, audit logs, and the platform inventory itself. Additionally, there is a need to obtain this data quickly to observe and react to events automatically.
+Fabric Platform Monitoring is a modular solution accelerator for administrators who need visibility into Microsoft Fabric operations. Its five independently installable modules collect capacity events, on-premises data gateway telemetry, activity events, workspace item lifecycle events, and tenant inventory.
 
-To address this, a solution has been developed based on Fabric Real-Time Intelligence (RTI). This solution extracts information from sources like the new capacity events available in the Real Time Hub (RTH), audit logs through the API, gateway logs via a script included in the solution, and the inventory of the whole platform through the API.
+Built on Fabric Real-Time Intelligence (RTI), the solution combines event-driven ingestion with scheduled API extraction. Data is stored in Eventhouse for analysis through real-time dashboards and Power BI reports. Collection frequency varies by module; not all information is available in real time.
 
-The following architecture illustrates how the solution interacts with different components to receive, process, store, present dashboards, and react to the platform's information. It also enables longer retention of logs for historical purposes and allows comparison of the current state with previous states to create custom solutions.
+Use the modules to investigate capacity utilization, monitor gateway health and execution, review platform activity and item changes, and compare tenant inventory snapshots over time. Install only the modules that address your monitoring needs.
 
-![image](/monitoring/fabric-platform-monitoring/Images/01_PlatformObservabilityArchitecture.png)
+## How the solution works
 
-This solution uses Microsoft Fabric to address these issues by providing: 
+1. **Collect:** Eventstreams ingest event-driven sources, scheduled notebooks extract activity and inventory data through APIs, and PowerShell scripts collect telemetry from on-premises gateway machines.
+2. **Store and process:** Eventhouse and module-specific KQL databases store and process monitoring data for analysis.
+3. **Analyze:** Real-time dashboards and the Gateway Monitoring Power BI report help administrators investigate operational behavior and trends.
+4. **Operate:** Configure event sources, credentials, collection schedules, and retention for the selected modules according to their catalog instructions.
 
-- In-App Configurations
-- Real-Time Dashboard
-- PowerShell Setup Configurations for the Gateway Events
-- Power BI Report for the Gateway Information
+Event-driven data becomes available as events are delivered and processed. API-based data becomes available after each scheduled extraction. Dashboard freshness therefore depends on the source and collection method.
 
-Benefits include faster incident response, improved health analytics, and streamlined operations, consequently enhancing overall efficiency and reducing downtime. 
+The following architecture illustrates the collection, processing, storage, and visualization components.
 
-The solution is divided into five modules that can be installed and used independently or together.
+![image](./Images/01_PlatformObservabilityArchitecture.png)
 
 # Modules included with the Fabric Platform Monitoring 
 
+| Module | Monitoring purpose | Data source and collection method | Setup considerations |
+| --- | --- | --- | --- |
+| Capacity Events | Investigate capacity utilization | Capacity events from the Real-Time Hub, ingested through an Eventstream | Configure the capacity event source using the module's catalog instructions. |
+| Gateway Monitoring | Monitor gateway health, execution, and system counters | Telemetry collected by PowerShell scripts on on-premises gateway machines | Deploy and schedule the gateway scripts; virtual network data gateways are not supported. |
+| Activity Events | Review Fabric activity and audit history | Activity events extracted through the API on a schedule | Configure API credentials and the extraction schedule. |
+| Workspace Item Events | Track Fabric item creation, updates, and deletion | Tenant-wide item lifecycle events ingested into Eventhouse | Follow the catalog instructions to configure the event source. |
+| Fabric Inventory | Inspect tenant metadata and compare snapshots | Tenant inventory extracted through APIs on a schedule | Configure API permissions, credentials, and inventory extraction schedules. |
+
 Each module is installed separately through [Fabric Jumpstart](https://jumpstart.fabric.microsoft.com/). Open a Fabric notebook in the workspace where you want to deploy the module, run the corresponding installation command, and then follow the configuration instructions on the module's catalog page.
+
+> [!CAUTION]
+> The examples use `update_existing=True` to allow updates to existing deployed items. Updating or reinstalling a module can overwrite custom changes made to its deployed notebooks, policies, tables, functions, dashboards, or other managed items. Review and back up your customizations before running these commands against an existing installation.
 
 ## Capacity Events
 
@@ -35,7 +46,7 @@ Uses Capacity Events to provide capacity information in real time.
 ```python
 import fabric_jumpstart as jumpstart
 
-jumpstart.install("fpm-capacity-events")
+jumpstart.install("fpm-capacity-events", update_existing=True)
 ```
 
 ## Gateway Monitoring
@@ -47,19 +58,19 @@ Receives On-Premises Data Gateway information in real time. This module requires
 ```python
 import fabric_jumpstart as jumpstart
 
-jumpstart.install("fpm-gateway-monitoring")
+jumpstart.install("fpm-gateway-monitoring", update_existing=True)
 ```
 
 ## Activity Events
 
-Extracts and stores Fabric activity events in Eventhouse. The extraction can be scheduled as frequently as every two minutes.
+Extracts and stores Fabric activity events in Eventhouse. The extraction can be scheduled as frequently as every two minutes; the recommended schedule listed below is every five minutes. Data freshness depends on the extraction schedule and source availability.
 
 [View Activity Events in the Fabric Jumpstart catalog](https://jumpstart.fabric.microsoft.com/catalog/fpm-activity-events/).
 
 ```python
 import fabric_jumpstart as jumpstart
 
-jumpstart.install("fpm-activity-events")
+jumpstart.install("fpm-activity-events", update_existing=True)
 ```
 
 ## Workspace Item Events
@@ -71,7 +82,7 @@ Captures tenant-wide Fabric item lifecycle events, including item creation, upda
 ```python
 import fabric_jumpstart as jumpstart
 
-jumpstart.install("fpm-workspace-item-events")
+jumpstart.install("fpm-workspace-item-events", update_existing=True)
 ```
 
 ## Fabric Inventory
@@ -83,7 +94,7 @@ Extracts tenant inventory information while retaining semi-structured details fo
 ```python
 import fabric_jumpstart as jumpstart
 
-jumpstart.install("fpm-fabric-inventory")
+jumpstart.install("fpm-fabric-inventory", update_existing=True)
 ```
 
 > [!CAUTION]
@@ -91,7 +102,7 @@ jumpstart.install("fpm-fabric-inventory")
 
 # List of items used
 
-The following Fabric items are deployed and used:
+The following list describes items used across the solution, not a deployment checklist for every module. The items deployed depend on the selected modules; consult each module's catalog page for its current contents. Notebook intervals below are recommended collection schedules.
 - Eventstreams:
    - CapacityUtilizationEvents
       - For the RTH Capacity Events
@@ -103,16 +114,16 @@ The following Fabric items are deployed and used:
    - Fabric Platform Monitoring
       - To process, store and query all the information ingested. It divides the information by module, creating a KQL DB for each of the modules.
 - Notebooks:
-   - Monitoring Audit Logs
+   - Activity Events extraction notebook
       - Extract the Audit logs from the API and ingest them incrementally in the Eventhouse.
-      - Configured to run every 5 min.
+      - Recommended schedule: every 5 min.
    - Monitoring Extraction Refreshables:
       - Extract the refreshables from all the capacities and stores the last refresh incrementally.
-      - Configured to run every 5 min.
+      - Recommended schedule: every 5 min.
    - Monitoring Extraction Scanner:
       - Extract the full inventory with the Scanner API.
       - Creates the snapshot and loads incrementally.
-      - Configured to run every 120 min.
+      - Recommended schedule: every 120 min.
    - Monitoring Extraction Inventory:
       - Extracts the following information at tenant level:
          - Capacities
@@ -125,12 +136,12 @@ The following Fabric items are deployed and used:
          - Gateways and Members
          - Gateway Connections
          - Git Connections
-      - Configured to run every 30 min.
+      - Recommended schedule: every 30 min.
 - Pipelines:
-   -For each of the notebooks there´s a Pipeline for the execution and tracking of the Notebooks. Configure the scheduling of the activities withing the Pipelines according to the recommended times
+   - Pipelines orchestrate notebook execution. Configure their schedules according to the selected module's catalog instructions and the recommended intervals above.
 
 
-The Notebooks uses the [Semantic Link Labs](https://github.com/microsoft/semantic-link-labs) to interact with the APIs.
+The API extraction notebooks use [Semantic Link Labs](https://github.com/microsoft/semantic-link-labs) to interact with the APIs.
 
 # Implementation guide 
 
@@ -146,6 +157,8 @@ Install the modules that you need from the [Fabric Jumpstart catalog](https://ju
 
 
 ## Requirements and estimated workloads 
+
+Requirements depend on the selected modules. Use each module's catalog page as the setup checklist. The credentials and API permissions below apply to modules that perform API extraction; gateway administration and machine-level script setup apply to Gateway Monitoring, not every module.
 
 - Service Principal - [How to Register an App in Microsoft Entra ID](https://learn.microsoft.com/entra/identity-platform/quickstart-register-app)
 - An Entra ID Security Group with the Service Principal as Member
@@ -171,9 +184,6 @@ Create or select the Fabric workspace that will host the monitoring solution. In
 
 Fabric Jumpstart installs each module independently. After installation completes, open the module's catalog page and follow its setup instructions to configure credentials, event sources, schedules, and any other module-specific requirements.
 
-> [!CAUTION]
-> Updating or reinstalling a module can overwrite custom changes made to its deployed notebooks, policies, tables, functions, dashboards, or other managed items.
-
 ## Script deployment and setup in the gateway nodes (Optional)
 
 These are available scripts to retrieve and process logs from on-premises gateways. These scripts help in managing and processing logs. 
@@ -189,7 +199,7 @@ First use the [Gateway Config Notebook](/monitoring/fabric-platform-monitoring/s
 
 Download the config.json created in the “Built-in Resources” of the notebook and create a folder "/configs/" in the scripts root folder and copy the JSON file.
 
-![image](/monitoring/fabric-platform-monitoring/Images/02_Notebook_Builtin_Resources_Example.png)
+![image](./Images/02_Notebook_Builtin_Resources_Example.png)
 
 Execute the Setup-UpdateConfiguration Script. The script will first ask you whether you still need to install the necessary PowerShell Modules needed for Lakehouse connectivity (Az.Accounts, Az.Storage, DataGateway).  
 
@@ -233,7 +243,7 @@ You will find the following pages.
 
 Description of the gateway and the indicator if the heartbeat has been received in the last minute.
 
-<img width="1543" alt="image" src="/monitoring/fabric-platform-monitoring/Images/13%20-%20Report%20Gateway%20Information.png">
+<img width="1543" alt="image" src="./Images/13%20-%20Report%20Gateway%20Information.png">
 
 ### Jobs
 
@@ -243,7 +253,7 @@ You can filter by the date you want to look into, how many days you want to look
 
 Selecting a Job in the list will allow you to do a "Drill through" to the Job Details.
 
-<img width="1543" alt="image" src="/monitoring/fabric-platform-monitoring/Images/14%20-%20Report%20Jobs.png">
+<img width="1543" alt="image" src="./Images/14%20-%20Report%20Jobs.png">
 
 ### Job Details
 
@@ -258,23 +268,23 @@ The details of the job, where you can find:
 - Summary of connections kind and the path
 - Query details with the full information of the query
 
-<img width="1508" alt="image" src="/monitoring/fabric-platform-monitoring/Images/15%20-%20Report%20Job%20Details.png">
+<img width="1508" alt="image" src="./Images/15%20-%20Report%20Job%20Details.png">
 
 
 ### Queries
 
 General information of all queries that ran in the gateways
 
-<img width="1418" alt="image" src="/monitoring/fabric-platform-monitoring/Images/16%20-%20Report%20Queries.png">
+<img width="1418" alt="image" src="./Images/16%20-%20Report%20Queries.png">
 
 ### Running Jobs
 
 Will show only the jobs that are running in the gateways. Selecting a job and going to the details will give you the information on the job and related queries.
 
-<img width="1412" alt="image" src="/monitoring/fabric-platform-monitoring/Images/17%20-%20Report%20Running%20Jobs.png">
+<img width="1412" alt="image" src="./Images/17%20-%20Report%20Running%20Jobs.png">
 
 ### System Counters
 
 Overview of the system counters report generated by the Gateways.
 
-<img width="1406" alt="image" src="/monitoring/fabric-platform-monitoring/Images/18%20-%20Report%20System%20Information.png">
+<img width="1406" alt="image" src="./Images/18%20-%20Report%20System%20Information.png">
