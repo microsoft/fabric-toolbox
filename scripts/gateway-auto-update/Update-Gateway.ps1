@@ -56,14 +56,17 @@ try {
     Write-Output "$(Get-Date -Format s) update request status=$($r.Status)"
     if ($r.Status -eq 'Error') { throw 'update request rejected (Status=Error)' }
 
+    $done = $false
     for ($i = 0; $i -lt [math]::Ceiling($PollMinutes / 2); $i++) {
         Start-Sleep -Seconds 120
         try { $s = Update-DataGatewayClusterMember -GatewayClusterId $GatewayClusterId -CheckStatus }
         catch { Write-Output "$(Get-Date -Format s) status check failed: $($_.Exception.Message)"; continue }
         Write-Output "$(Get-Date -Format s) status=$($s.Status) version=$($s.GatewayVersion)"
-        if ($s.Status -eq 'Completed' -and [version]$s.GatewayVersion -ge $target) { break }
+        if ($s.Status -eq 'Completed' -and [version]$s.GatewayVersion -ge $target) { $done = $true; break }
         if ($s.Status -in 'Error', 'Failed', 'RolledBack') { throw "update ended with status $($s.Status)" }
     }
+    if (-not $done) { throw "update to $target not confirmed within $PollMinutes minutes" }
+    Write-Output "$(Get-Date -Format s) updated to $target"
 }
 catch {
     Write-Output "$(Get-Date -Format s) ERROR: $($_.Exception.Message)"

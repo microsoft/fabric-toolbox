@@ -17,10 +17,31 @@ $ErrorActionPreference = 'Stop'
 $pwsh = 'C:\Program Files\PowerShell\7\pwsh.exe'
 if (-not (Test-Path $pwsh)) { throw 'PowerShell 7 not found. Install it first.' }
 
-New-Item -ItemType Directory -Force $InstallDir | Out-Null
+# Only SYSTEM and Administrators may change the script that runs as SYSTEM.
+# Owner and DACL are replaced (not merged), using well-known SIDs so it also works on
+# localized Windows; every path is read back and the task is not registered if one is unsafe.
+$SystemSid = 'S-1-5-18'
+$AdminsSid = 'S-1-5-32-544'
+function Set-AdminOnlyAcl([System.IO.FileSystemInfo] $Item) {
+    if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$($Item.FullName) is a link or junction. Use a real directory." }
+    $inherit = if ($Item -is [System.IO.DirectoryInfo]) { 'OICI' } else { '' }
+    $acl = Get-Acl -LiteralPath $Item.FullName
+    $acl.SetSecurityDescriptorSddlForm("O:BAG:SYD:PAI(A;$inherit;FA;;;SY)(A;$inherit;FA;;;BA)")
+    Set-Acl -LiteralPath $Item.FullName -AclObject $acl
+
+    $check = Get-Acl -LiteralPath $Item.FullName
+    $owner = $check.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+    $other = $check.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) |
+             Where-Object { $_.IdentityReference.Value -notin $SystemSid, $AdminsSid }
+    if ($owner -ne $AdminsSid -or $other -or -not $check.AreAccessRulesProtected) {
+        throw "Could not restrict $($Item.FullName) to SYSTEM and Administrators."
+    }
+}
+
+$dir = New-Item -ItemType Directory -Force $InstallDir
+Set-AdminOnlyAcl $dir
 Copy-Item (Join-Path $PSScriptRoot 'Update-Gateway.ps1') $InstallDir -Force
-# Only SYSTEM and Administrators may change the script that runs as SYSTEM
-icacls $InstallDir /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F' | Out-Null
+Get-ChildItem -LiteralPath $InstallDir -Recurse -Force | ForEach-Object { Set-AdminOnlyAcl $_ }
 
 $taskArgs = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$InstallDir\Update-Gateway.ps1`" " +
         "-TenantId $TenantId -ApplicationId $ApplicationId -CertificateThumbprint $CertificateThumbprint -GatewayClusterId $GatewayClusterId"
