@@ -81,8 +81,8 @@ class ADFParserService {
     {
       componentType: 'mappingDataFlow',
       isSupported: false,
-      warnings: ['Mapping Data Flows not supported in Fabric Data Factory'],
-      suggestions: ['Consider using Fabric Dataflow Gen2 for similar functionality']
+      warnings: ['Mapping Data Flows are not migrated by this tool'],
+      suggestions: ['Use the built-in Azure Data Factory upgrade (View in Fabric, then Assess and upgrade) to convert them to mapping data flow (MDF) transforms in Dataflow Gen2, which are generally available']
     },
     {
       componentType: 'customActivity',
@@ -2550,11 +2550,11 @@ class ADFParserService {
       insights.push({
         id: 'unsupported_dataflows',
         icon: '❌',
-        title: 'Mapping Dataflows Require Manual Migration',
-        description: `Found ${unsupportedDataflows} mapping dataflows that are not directly supported in Fabric Data Pipelines.`,
+        title: 'Mapping Data Flows: Use the Built-in ADF Upgrade',
+        description: `Found ${unsupportedDataflows} mapping data flows. This tool does not migrate them, but the built-in Azure Data Factory upgrade converts them to mapping data flow (MDF) transforms in Dataflow Gen2 (generally available).`,
         severity: 'critical',
         metric: unsupportedDataflows,
-        recommendation: 'Plan to recreate dataflow logic using Fabric Dataflow Gen2 or Notebooks.'
+        recommendation: 'Upgrade pipelines that use mapping data flows with View in Fabric, then Assess and upgrade, and validate outputs side by side. Check the limitations section before you upgrade: https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-mapping-data-flows-transforms-upgrade#limitations'
       });
     }
 

@@ -1249,13 +1249,13 @@ The application supports all common ADF/Synapse activities with dataset referenc
 | **Synapse Notebook** | ⚠️ Partial | Notebook must be manually migrated | Deploy notebooks to Fabric separately, update references |
 | **Synapse Spark Job** | ⚠️ Partial | Spark job definition not auto-migrated | Recreate Spark jobs in Fabric, update activity |
 | **SQL Pool Stored Procedure** | ⚠️ Partial | SQL Pool not available in Fabric | Migrate to Synapse SQL endpoint or Lakehouse |
+| **Data Flow (Mapping Data Flows)** | ⚠️ Partial | Not migrated by this tool | Use the built-in ADF upgrade (View in Fabric → Assess and upgrade), which converts mapping data flows to [MDF transforms in Dataflow Gen2](https://learn.microsoft.com/fabric/data-factory/dataflow-gen2-mapping-data-flows-transforms-upgrade) (generally available) |
 
 #### ❌ Not Supported in Fabric
 
 | Activity Type | ADF/Synapse | Fabric | Alternative |
 |---------------|-------------|--------|-------------|
 | **Validation** | ✅ Exists | ❌ Not available | Use GetMetadata + IfCondition to check file existence |
-| **Data Flow** | ✅ Mapping Data Flows | ❌ Not supported | Use Dataflow Gen2 (requires manual recreation) |
 
 ---
 

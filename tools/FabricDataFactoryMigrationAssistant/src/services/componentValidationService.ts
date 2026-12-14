@@ -120,7 +120,7 @@ export class ComponentValidationService {
       return { compatibilityStatus: 'supported', warnings };
     }
 
-    warnings.push('Mapping Data Flows are not supported in Fabric Data Factory. Consider using Dataflow Gen2 instead.');
+    warnings.push('Mapping Data Flows are not migrated by this tool. Use the built-in Azure Data Factory upgrade (View in Fabric, then Assess and upgrade) to convert them to mapping data flow (MDF) transforms in Dataflow Gen2, which are generally available: https://learn.microsoft.com/fabric/data-factory/dataflow-gen2-mapping-data-flows-transforms-upgrade');
     return { compatibilityStatus: 'unsupported', warnings };
   }
 

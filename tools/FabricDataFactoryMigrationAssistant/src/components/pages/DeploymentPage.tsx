@@ -605,7 +605,7 @@ export function DeploymentPage() {
                 <div className="flex gap-3">
                   <div className="font-medium text-foreground min-w-0">4.</div>
                   <div>
-                    <strong>Handle Unsupported Features:</strong> Recreate mapping data flows using Fabric Dataflow Gen2 if needed.
+                    <strong>Handle Unsupported Features:</strong> Upgrade pipelines that use mapping data flows with the built-in Azure Data Factory upgrade (View in Fabric → Assess and upgrade), which converts them to MDF transforms in Dataflow Gen2.
                   </div>
                 </div>
               </div>
