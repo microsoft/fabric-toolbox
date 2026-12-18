@@ -120,7 +120,7 @@ export class ComponentValidationService {
       return { compatibilityStatus: 'supported', warnings };
     }
 
-    warnings.push('Mapping Data Flows are not migrated by this tool. Use the built-in Azure Data Factory upgrade (View in Fabric, then Assess and upgrade) to convert them to mapping data flow (MDF) transforms in Dataflow Gen2, which are generally available: https://learn.microsoft.com/fabric/data-factory/dataflow-gen2-mapping-data-flows-transforms-upgrade');
+    warnings.push('Mapping Data Flows are not migrated by this tool. Use the built-in Azure Data Factory upgrade (View in Fabric, then Assess and upgrade) or Azure Synapse Analytics upgrade (Integrate hub, then Migrate to Fabric) to convert them to mapping data flow (MDF) transforms in Dataflow Gen2, which are generally available. Guides: https://learn.microsoft.com/fabric/data-factory/dataflow-gen2-mapping-data-flows-transforms-upgrade (Azure Data Factory) and https://learn.microsoft.com/azure/data-factory/how-to-upgrade-your-azure-synapse-analytics-pipelines-to-fabric-data-factory (Azure Synapse Analytics)');
     return { compatibilityStatus: 'unsupported', warnings };
   }
 

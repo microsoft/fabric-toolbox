@@ -198,7 +198,8 @@ export function ValidationPage() {
             <Info size={16} />
             <AlertDescription>
               <strong>Mapping Data Flows:</strong> Not migrated by this tool. Use the built-in Azure Data Factory upgrade
-              (View in Fabric → Assess and upgrade), which converts them to mapping data flow (MDF) transforms in Dataflow Gen2 (generally available).
+              (View in Fabric → Assess and upgrade) or Azure Synapse Analytics upgrade (Integrate hub → Migrate to Fabric),
+              which convert them to mapping data flow (MDF) transforms in Dataflow Gen2 (generally available).
             </AlertDescription>
           </Alert>
           
@@ -313,7 +314,7 @@ export function ValidationPage() {
                 <ul className="space-y-1 text-muted-foreground">
                   <li>• Self-hosted IR → On-Premises Data Gateway</li>
                   <li>• Managed IR → Virtual Network Gateway</li>
-                  <li>• Mapping Data Flows → MDF transforms in Dataflow Gen2 (built-in ADF upgrade)</li>
+                  <li>• Mapping Data Flows → MDF transforms in Dataflow Gen2 (built-in ADF or Synapse upgrade)</li>
                   <li>• Custom Activities → Fabric Notebooks</li>
                   <li>• Datasets → Embedded in pipeline activities</li>
                 </ul>
