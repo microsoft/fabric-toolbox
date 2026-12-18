@@ -60,7 +60,7 @@ export function exportProfileToMarkdown(profile: ADFProfile): string {
   sections.push(`| Avg Activities/Pipeline | ${profile.metrics.avgActivitiesPerPipeline.toFixed(2)} | - |`);
   
   if (profile.metrics.totalDataflows > 0) {
-    sections.push(`| Dataflows | ${profile.metrics.totalDataflows} | Dataflow Gen2 (Manual) |`);
+    sections.push(`| Dataflows | ${profile.metrics.totalDataflows} | Dataflow Gen2 MDF transforms (built-in ADF or Synapse upgrade) |`);
   }
   sections.push(``);
 
@@ -449,7 +449,7 @@ export function exportProfileToMarkdown(profile: ADFProfile): string {
   sections.push(`| Linked Service | Connection/Gateway | Connections for cloud sources, Gateways for on-premises |`);
   sections.push(`| Schedule Trigger | Pipeline Schedule | Recreated as native pipeline schedules |`);
   sections.push(`| Event Trigger | Manual/Custom | May require custom implementation |`);
-  sections.push(`| Mapping Dataflow | Dataflow Gen2 | Requires manual recreation |`);
+  sections.push(`| Mapping Dataflow | Dataflow Gen2 (MDF transforms) | Use the built-in ADF upgrade (View in Fabric → Assess and upgrade) or Synapse upgrade (Integrate hub → Migrate to Fabric) |`);
   sections.push(`| Global Parameter | Variable Library | Workspace-level variables |`);
   sections.push(`| Integration Runtime | Gateway | Managed IR → VNet Gateway, Self-hosted IR → On-premises Gateway |\n`);
 

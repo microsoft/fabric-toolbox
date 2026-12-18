@@ -81,7 +81,7 @@ export function MetricsOverview({ metrics }: MetricsOverviewProps) {
       value: metrics.totalDataflows,
       icon: GitBranch,
       description: 'Mapping data flows',
-      fabricTarget: 'Dataflow Gen2 (Manual)',
+      fabricTarget: 'Dataflow Gen2 MDF transforms (ADF/Synapse upgrade)',
       color: 'text-indigo-600 dark:text-indigo-400',
       bgColor: 'bg-indigo-50 dark:bg-indigo-950'
     });
