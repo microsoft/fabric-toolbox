@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`Add-FabricAdminWorkspaceUser` always failed with 400 Bad Request**: the request body sent the
+  role as `accessRight`, but the Power BI *Admin - Groups AddUserAsAdmin* API requires
+  `groupUserAccessRight`. The body now uses `groupUserAccessRight` (resolves
+  [#618](https://github.com/microsoft/fabric-toolbox/issues/618)).
 - **`Get-FabricConnection -ConnectionName` validation**: removed the over-restrictive
   `ValidatePattern('^[a-zA-Z0-9_ ]*$')` that rejected valid connection names containing hyphens,
   dots, parentheses, etc. The name is a filter, so it now accepts any string (`ValidateNotNullOrEmpty`),
