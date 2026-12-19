@@ -45,7 +45,7 @@ table 'Query Groups TM'
 		source =
 				let
 				    DefaultQueryGroups = Table.FromRows(Json.Document(Binary.Decompress(Binary.FromText("PYzBCsIwEER/ZdlzDvoLpYI9WdFbyGFpRwyEjWS32M83gngYeANvJkbGPEzj/caBjz3nvK7QP9BpfzWY5aqBlqouWY2kFKoPwu5oKoXm+kajYaJRXAz+NRWL95VxCpEPv/eLP7t43dAyrHdO6QM=", BinaryEncoding.Base64), Compression.Deflate)), let _t = ((type nullable text) meta [Serialized.Text = true]) in type table [ID = _t, ModelID = _t, Folder = _t, Description = _t]),
-				    #"Changed Type" = Table.TransformColumnTypes(DefaultQueryGroups,{{"ID", type text}, {"ModelID", text}, {"Folder", type text}, {"Description", type text}}),
+				    #"Changed Type" = Table.TransformColumnTypes(DefaultQueryGroups,{{"ID", type text}, {"ModelID", type text}, {"Folder", type text}, {"Description", type text}}),
 				    QueryGroups = AnalysisServices.Database(serverURL, modelName, [Query="SELECT * FROM $System.TMSCHEMA_QUERY_GROUPS", Implementation="2.0"]),
 				    #"Changed Type1" = Table.TransformColumnTypes(QueryGroups,{{"ID", type text}, {"ModelID", type text}}),
 				    TableToReturn = Table.Combine({DefaultQueryGroups, #"Changed Type1"})
