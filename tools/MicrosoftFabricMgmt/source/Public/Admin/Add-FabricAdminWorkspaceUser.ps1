@@ -58,10 +58,11 @@ function Add-FabricAdminWorkspaceUser {
 
             Write-FabricLog -Message "API Endpoint: $apiEndpointURI" -Level Debug
 
+            # The groups admin API names the role 'groupUserAccessRight' (the pipelines admin API uses 'accessRight').
             $body = @{
-                identifier     = $Identifier
-                accessRight    = $AccessRight
-                principalType  = $PrincipalType
+                identifier           = $Identifier
+                groupUserAccessRight = $AccessRight
+                principalType        = $PrincipalType
             }
             $bodyJson = $body | ConvertTo-Json -Depth 10
 

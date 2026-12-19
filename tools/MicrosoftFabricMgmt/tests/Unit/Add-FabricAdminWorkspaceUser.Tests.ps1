@@ -1,7 +1,7 @@
 #Requires -Module @{ ModuleName="Pester"; ModuleVersion="5.0"}
 <#
     Behavior tests for Add-FabricAdminWorkspaceUser.
-    Asserts the Power BI admin groups/{id}/users endpoint + POST method and ShouldProcess
+    Asserts the Power BI admin groups/{id}/users endpoint + POST method, the request body and ShouldProcess
     (-WhatIf) support.
 #>
 
@@ -37,6 +37,15 @@ Describe 'Add-FabricAdminWorkspaceUser' -Tag 'UnitTests' {
         $null = Add-FabricAdminWorkspaceUser -WorkspaceId 'ws-1' -Identifier 'user@contoso.com' -AccessRight 'Member' -PrincipalType 'User' -Confirm:$false
         $global:__capUri    | Should -Be 'https://api.powerbi.com/v1.0/myorg/admin/groups/ws-1/users'
         $global:__capMethod | Should -Be 'Post'
+    }
+
+    It 'sends the role as groupUserAccessRight, as the groups admin API expects' {
+        $null = Add-FabricAdminWorkspaceUser -WorkspaceId 'ws-1' -Identifier 'user@contoso.com' -AccessRight 'Viewer' -PrincipalType 'User' -Confirm:$false
+        $sent = $global:__capBody | ConvertFrom-Json
+        $sent.groupUserAccessRight | Should -Be 'Viewer'
+        $sent.identifier           | Should -Be 'user@contoso.com'
+        $sent.principalType        | Should -Be 'User'
+        $sent.PSObject.Properties.Name | Should -Not -Contain 'accessRight'
     }
 
     It '-WhatIf makes no API call' {
