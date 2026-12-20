@@ -89,18 +89,18 @@ page.
 | Evidence | Primary collector | Compatibility path |
 |---|---|---|
 | Workspaces, items, roles and jobs | `workspaceCollectCore` | Explicit rollback only |
-| Ontology, Graph Model, Data Agent and Notebook definitions | `workspaceCollectDefinitions` | None |
+| Ontology, Graph Model, Data Agent, Notebook and Eventstream definitions; Policy set definitions (3.0, behind the Fabric policies flag) | `workspaceCollectDefinitions` | None |
 | Power BI model and PBIR structure | `workspaceCollectPowerBi` | Scanner fallback where definition evidence is unsupported |
 | Item Relations Preview | `workspaceCollectItemRelations` | None; remains Beta and non-authoritative |
 | KQL structural metadata | `workspaceCollectKqlMetadata` | Kusto live schema where required |
 | SQL Database, Warehouse, Lakehouse and Mirrored Database catalogs | `workspaceCollectSqlMetadata` | None |
 | Shortcuts, mirroring and materialized lake view provenance | `workspaceCollectSourceProvenance` | None |
 | Fabric Policies context | `workspaceCollectAccessPolicyEvidence` | Portal-only evidence stays unavailable |
-| Domains, tags, tenant settings, network policy, external shares, OneLake data access roles (2.6) | `workspaceCollectGovernance` | None; each section is optional and degrades to Unknown |
+| Domains, tags, tenant settings, network policy, external shares, OneLake data access roles (2.6), Fabric app default identities (3.0) | `workspaceCollectGovernance` | None; each section is optional and degrades to Unknown |
 | Tenant connection inventory and role assignments (2.8) | `tenantCollectConnections`, once per batch | None; the admin connections API is Preview and needs a Fabric administrator |
-| Power BI admin scanner and scanner lineage | Python `sync_compatibility` | Retained until Rayfin exposes a documented Power BI audience |
+| Power BI admin scanner, scanner lineage and the Dataflow Gen1 list (3.0) | Python `sync_compatibility` | Retained until Rayfin 2.0 custom audiences are validated for Power BI |
 | PBIR-Legacy pages | Python `sync_compatibility` | Retained until the supported definition path covers legacy reports |
-| Kusto live metadata | Python `sync_compatibility` | Retained until Rayfin exposes a documented Kusto audience |
+| Kusto live metadata | Python `sync_compatibility` | Retained until Rayfin 2.0 custom audiences are validated for Kusto |
 
 Ontology collection accepts both the legacy JSON definition layout and the
 Ontology 2.0 TMDL layout. The TMDL projection keeps bounded entity, property,
@@ -189,6 +189,11 @@ flowchart LR
 ```
 
 Rows without a complete manifest remain invisible to normal hydration.
+
+Each child row has a stable identifier. A write that fails with a retryable
+error (HTTP 408, 429 or 5xx, a timeout, or a fetch-level network error with no
+status) is retried after 1, 3, 8 and 15 seconds, and skipped when a read shows
+the row already exists. Other errors fail the run.
 
 Snapshot retention defaults to 12 and can be configured from 2 to 50. Child
 rows are removed before a stale manifest. Cleanup failure does not invalidate
@@ -347,8 +352,9 @@ Synchronization still requires an open browser because:
   trigger;
 - the remaining compatibility collectors require a delegated identity;
 - Atlas never stores or replays browser access or refresh tokens;
-- Rayfin exposes no distributed claim and transactional fencing contract for
-  an unattended multi-host workflow.
+- Rayfin exposes no unattended timer or trigger, and no distributed claim and
+  transactional fencing contract for a multi-host workflow (2.0.1 raw SQL could
+  give a single-statement compare-and-set, but it bypasses entity policies).
 
 Scheduled refresh remains disabled.
 
@@ -368,12 +374,20 @@ Access validation.
 ## Atlas Scout
 
 Atlas Scout is an optional chat over a published Fabric Data Agent whose only
-data source is the Atlas SQL database. The browser calls the agent's
-OpenAI-compatible endpoint with a delegated `DataAgent.Execute.All` token. It
-creates a thread, posts the question, polls the run and reads the answer, the
-SQL steps and the result rows. Stop cancels the active run. If posting a
-question reports a run that is still active, on a reused or a brand new thread,
-the client cancels that run and retries once in a fresh thread.
+data source is the Atlas SQL database. The browser calls the agent's MCP
+endpoint (`/v1/mcp/workspaces/{ws}/dataagents/{id}/agent`, JSON-RPC over
+streamable HTTP) with a delegated `DataAgent.Execute.All` token. It opens one
+MCP session, finds the agent's question tool, and runs each question as an MCP
+task: it polls the task status for progress and reads the answer, which links
+to the same response in the Fabric portal. Stop cancels the task. The endpoint
+keeps no conversation, so a follow-up question carries a bounded copy of the
+previous question and answer. Fabric retired the OpenAI Assistants-compatible
+endpoint that Scout used before 3.0.13.
+
+The agent queries the SQL analytics endpoint of the Atlas SQL database. Its
+collation, `Latin1_General_100_BIN2_UTF8`, is case sensitive, while the
+database uses `SQL_Latin1_General_CP1_CI_AS`, so the agent instructions
+compare names with `LOWER()`.
 
 The client (`src/atlas/scout.ts`) never writes to Atlas. Answer Markdown is
 parsed by `src/atlas/scout-markdown.ts`, which also detects lineage tables
@@ -401,6 +415,30 @@ Excluded content includes:
 - mirrored source rows and source database names.
 
 Unexpected collector fields are not persisted by default.
+
+### Fabric app hardening
+
+Atlas is itself a Fabric app (Rayfin GA). Fabric enforces a fixed strict
+Content Security Policy through the tenant setting
+`EnforceStrictCspForStaticHostedFabricApps`; it allows Fabric, Power BI and
+AppBackend endpoints and cannot be customized. It blocks the MSAL token
+requests to `login.microsoftonline.com` that synchronization needs, so it must
+stay off for Atlas users (verified on 2026-11-18). The browser cannot read what is
+enforced. The equivalent Atlas policy, used for audits or a reverse proxy,
+lives in `src/atlas/csp.ts` and is shown, with a copy button, in
+**About > Production hardening**:
+
+| Directive | Value | Why |
+| --- | --- | --- |
+| `connect-src` | `'self'`, `https://login.microsoftonline.com`, `https://api.fabric.microsoft.com`, `https://*.pbidedicated.windows.net`, `https://*.userdatafunctions.fabric.microsoft.com` | Sign-in, Atlas Scout, Rayfin data and functions API, Python compatibility UDF |
+| `frame-src` | `https://login.microsoftonline.com` | MSAL silent sign-in iframe |
+| `frame-ancestors` | `'self'`, `https://app.fabric.microsoft.com`, `https://teams.microsoft.com`, `https://*.teams.microsoft.com` | Secure Embed in the Fabric portal and Teams |
+| `script-src` / `style-src` | `'self'` (styles also `'unsafe-inline'` for React style attributes) | Every asset is bundled; no CDN |
+
+Teams cards and catalog search run in Rayfin Functions, so their hosts are not
+browser origins. `src/atlas/csp.spec.ts` fails when the source or the built
+bundle references a Microsoft origin that is neither allowed by `connect-src`
+nor classified as a link, token audience or sample value.
 
 ## Deployment
 

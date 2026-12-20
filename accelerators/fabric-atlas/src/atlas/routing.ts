@@ -21,6 +21,7 @@ interface AtlasLocation {
 
 const TABS = new Set<Tab>([
   "overview",
+  "insights",
   "map",
   "external",
   "catalog",
@@ -73,6 +74,7 @@ const GOVERNANCE_SECTIONS = new Set([
   "posture",
   "policies-ai",
   "tenant-settings",
+  "retirement",
 ]);
 const GOVERNANCE_SEVERITIES = new Set([
   "all",

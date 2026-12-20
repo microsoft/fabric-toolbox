@@ -1,11 +1,11 @@
-# Atlas Scout — Fabric Data Agent
+# Atlas Scout: Fabric Data Agent
 
 Atlas Scout is a read-only Fabric Data Agent that answers governance questions in
 plain language over the Fabric Atlas SQL database. The **Atlas Scout** tab of the
 app (Govern group), the floating Scout bubble and the **Ask Scout** button of the
 Catalog item drawer are chat clients for this agent.
 They render the answer (findings, priority pills, gauges, tables and lineage
-graphs), and show the SQL the agent ran and the raw result tables.
+graphs) and link to the same response in the Fabric portal.
 
 This folder versions everything that defines the agent:
 
@@ -57,6 +57,21 @@ the business rules and the SQL recipes the agent relies on live in
 `ai_instructions.md` and `datasource_instructions.md`. `fewshots.json` stays
 as the reference SQL for each pattern.
 
+## Names and case
+
+The agent queries the SQL analytics endpoint of the Atlas SQL database. The
+endpoint collation, `Latin1_General_100_BIN2_UTF8`, is case sensitive, while
+the database itself uses `SQL_Latin1_General_CP1_CI_AS`: `LIKE '%asmdb%'`
+finds 18 rows in the database and none on the endpoint, where the items are
+named `asmDB...`. The instructions and example queries therefore compare names
+as `LOWER(column) LIKE '%<lower-case name>%'`. When nothing matches, the agent
+retries each distinctive word, reads a type word such as "data lake" or
+"report" as an item type filter, and resolves a name shared by a lakehouse and
+its SQL endpoint to the lakehouse.
+
+`datasource_instructions.md` is close to the 15,000-character limit. It lists
+only the columns whose meaning is not obvious from the schema.
+
 ## Provision or update the agent
 
 ```powershell
@@ -87,10 +102,13 @@ RAYFIN_PUBLIC_ATLAS_SCOUT_AGENT_ID=<agent-id>
 RAYFIN_PUBLIC_ATLAS_SCOUT_WORKSPACE_ID=<agent-workspace-id>
 ```
 
-The browser calls the agent's published OpenAI-compatible endpoint
-(`/v1/workspaces/{ws}/dataagents/{id}/aiassistant/openai`) with a delegated
-token for `DataAgent.Execute.All`. On first use the user sees a consent pop-up
-unless an Entra administrator granted tenant-wide consent to the Atlas SPA.
+The browser calls the agent's published MCP endpoint
+(`/v1/mcp/workspaces/{ws}/dataagents/{id}/agent`) with a delegated token for
+`DataAgent.Execute.All`, and runs each question as an MCP task so that Stop can
+cancel it. On first use the user sees a consent pop-up unless an Entra
+administrator granted tenant-wide consent to the Atlas SPA. Fabric retired the
+OpenAI Assistants-compatible endpoint (`/aiassistant/openai`) that Atlas used
+before 3.0.13.
 
 ## Security scope (v1)
 

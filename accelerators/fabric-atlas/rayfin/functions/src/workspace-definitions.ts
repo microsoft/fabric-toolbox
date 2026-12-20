@@ -17,6 +17,7 @@ import {
   FabricRestError,
   RequestBudget,
   fabricSafeErrorCode,
+  type FabricQuery,
   type FabricSafeErrorCode,
 } from "./fabric-rest.js";
 import { requireAtlasSynchronizer } from "./synchronizer-gate.js";
@@ -34,7 +35,12 @@ export const DEFINITION_ROUTES: ReadonlyMap<string, string> = new Map([
   ["GraphModel", "graphModels"],
   ["DataAgent", "dataAgents"],
   ["Notebook", "notebooks"],
+  ["Eventstream", "eventstreams"],
+  ["PolicySet", "policySets"],
 ]);
+
+/** Preview definitions that need an explicit format; PolicySet only exists as `Beta`. */
+const DEFINITION_QUERY: ReadonlyMap<string, FabricQuery> = new Map([["PolicySet", { format: "Beta" }]]);
 
 export const COLLECT_DEFINITION_LIMITS = {
   ...FABRIC_REST_DEFAULTS,
@@ -208,6 +214,8 @@ interface Tracker {
   unsupported: number;
   failed: number;
   codes: DefinitionStatusCode[];
+  /** Codes of failed outcomes only, so a failure is not reported as an earlier unsupported code. */
+  failedCodes?: DefinitionStatusCode[];
 }
 
 function track(
@@ -217,11 +225,17 @@ function track(
 ): void {
   tracker[result] += 1;
   if (code && !tracker.codes.includes(code)) tracker.codes.push(code);
+  if (result === "failed" && code) {
+    tracker.failedCodes ??= [];
+    if (!tracker.failedCodes.includes(code)) tracker.failedCodes.push(code);
+  }
 }
 
 /** Python `_finish_optional_section`. */
 function finishSection(tracker: Tracker): DefinitionStatus {
-  if (tracker.failed) return { status: "failed", code: tracker.codes[0] ?? "upstream-failure" };
+  if (tracker.failed) {
+    return { status: "failed", code: tracker.failedCodes?.[0] ?? tracker.codes[0] ?? "upstream-failure" };
+  }
   if (tracker.success) {
     const code = tracker.unsupported ? "partial-unsupported" : tracker.codes[0];
     return code ? { status: "complete", code } : { status: "complete" };
@@ -313,6 +327,7 @@ export async function collectWorkspaceDefinitions(
           maxResponseBytes: limits.maxDefinitionResponseBytes,
         },
         budget,
+        DEFINITION_QUERY.get(item.type),
       );
       const projection = projectDefinition(item.type, response);
       const code: DefinitionStatusCode | undefined = projection.unknownParts

@@ -8,6 +8,180 @@ release tag was published.
 
 ## [Unreleased]
 
+## [3.0.14] - 2026-12-08
+
+No schema or synchronization change, no resync needed. Publish the updated agent with `fabric/data-agent/atlas-scout/provision.py`.
+
+### Fixed
+
+- Atlas Scout found no item when a name was typed in another case. The Data Agent queries the SQL analytics endpoint of the Atlas SQL database, whose collation (`Latin1_General_100_BIN2_UTF8`) is case sensitive, unlike the database itself (`SQL_Latin1_General_CP1_CI_AS`). "Give me the lineage of asmdb datalake" returned nothing because the lakehouse is named `asmDBLake`. The agent instructions and example queries now compare names with `LOWER()`, retry each distinctive word, and turn a type word (data lake, warehouse, report) into an item type filter.
+- A name shared by a lakehouse and its SQL endpoint resolves to the lakehouse, so its lineage is no longer empty.
+- Example queries that searched text in the wrong case now return their matches on FGI-MAIN: measures containing "sales" (0 rows before, 20 now), tenant settings for service principals and external users (8, now 16), columns named customer_key (61, now 71).
+
+### Changed
+
+- To stay under the 15,000-character limit of the Data Agent, the data source instructions no longer list column names that the agent already reads from the schema. Every rule and value meaning is kept.
+
+### Documentation
+
+- README: the "What's new in 3.0" section is removed. A Changelog badge at the top of the README links to this file, and the Atlas Scout section explains how names are matched.
+- The whitepaper and its PDF move to 3.0.14. The Data Agent README and the architecture notes describe the case-sensitive endpoint.
+
+## [3.0.13] - 2026-12-08
+
+No schema or synchronization change, no resync needed.
+
+### Fixed
+
+- Atlas Scout answers again. Fabric retired the OpenAI Assistants-compatible endpoint of Data Agents (`/aiassistant/openai`), so every question failed with `410 FeatureNotAvailable`. Scout now calls the agent's MCP endpoint (`/v1/mcp/workspaces/{ws}/dataagents/{id}/agent`) with the same delegated `DataAgent.Execute.All` token, and runs each question as an MCP task: progress comes from the task status, and Stop cancels the task.
+
+### Changed
+
+- The MCP endpoint keeps no conversation: a follow-up question is sent with a bounded copy of the previous question and answer.
+- The endpoint returns the answer without the SQL steps and result rows, so the Evidence panel is replaced by a link to the same response in the Fabric portal.
+
+### Documentation
+
+- README: Atlas Insights section with a capture over the four FGI workspaces, Atlas Insights and Retirement radar in *What it does*, the 3.0 patch releases in *What's new in 3.0*, and the roadmap row for posture reporting outside Atlas.
+- Whitepaper updated to 3.0.12 and its PDF regenerated: a new Atlas Insights chapter with its figure, the Retirement radar, the 3.0.1 to 3.0.12 patch releases, the three most recent runs kept per item, and updated limits, figure index and glossary.
+- Markdown audit: no em or en dashes or curly quotes left in the project documentation; AGENTS.md lists the Insights and Retirement radar modules and the UI rules the tests enforce.
+- Atlas Scout in the README, the architecture notes, the Data Agent README and the whitepaper: MCP endpoint, follow-up context and the link to Fabric. The whitepaper and its PDF move to 3.0.13.
+
+## [3.0.12] - 2026-11-19
+
+No schema or synchronization change, no resync needed.
+
+### Changed
+
+- Atlas Insights: every chart follows the Domain and Workspace filters. Detail charts (items by type, access by level, lineage health, retirement signals, job runs, items per owner) and the snapshot trend now aggregate all scoped workspaces instead of the active one only. Atlas reads each workspace's latest validated snapshot on demand, caches it per snapshot id, and sums trends by carrying each workspace's latest point forward. Card subtitles show loading progress and how many scoped workspaces have a snapshot.
+
+## [3.0.11] - 2026-11-19
+
+### Fixed
+
+- Atlas Insights: the KPI tile value no longer draws over its title. It used `leading-none`, which the Atlas theme resolves to a 0px line height; tiles and card headers now use the theme line-height tokens, and a UI contract test rejects `leading-none` in the views.
+
+## [3.0.10] - 2026-11-19
+
+No schema or synchronization change, no resync needed.
+
+### Added
+
+- Atlas Insights: **Domain** and **Workspace** filters, both *All* by default. Tiles, posture by pillar (OneLake Health, Protect, Trust), findings and labels by workspace and the domain heatmap follow the filters through each workspace's governance summary; detail charts use the active workspace (switched in the header selector) and explain when the filter excludes it.
+
+### Fixed
+
+- Atlas Insights: KPI tiles no longer overlap their title and value; charts are drawn at the real card width with uniform 10 to 11 px text instead of being scaled up; the projection band only appears from three snapshots; the *New* badge is removed from the menu.
+
+## [3.0.9] - 2026-11-19
+
+No schema or synchronization change, no resync needed.
+
+### Added
+
+- **Atlas Insights** (#84), a new *Explore* entry in the left menu: a charts-only dashboard built from the loaded snapshots. KPI tiles (posture, findings, items, job success, label coverage), snapshot trend over 3, 6 or 12 months with a dashed linear projection, posture by pillar, findings and label coverage by workspace, domain × pillar heatmap, items by type, access by level, lineage health, retirement signal radar, job-run calendar, items per owner and connections by connector. Cards without data show a ghost chart and a reason; Unknown evidence is hatched. Each card opens the matching view, exports its chart as PNG and offers a data table.
+
+### Fixed
+
+- Map & lineage minimap: the viewport rectangle now follows zoom and scrolling (it was a fixed frame), and clicking or dragging in the minimap moves the view. The minimap and zoom controls also stay in view when the map scrolls horizontally.
+
+## [3.0.8] - 2026-11-19
+
+### Fixed
+
+- Retirement radar: the inspected row (shown in the detail panel) has a green bar and checked rows a blue background, with a hint explaining both; checking a row no longer looks like nothing happened.
+- Retirement radar: compact review buttons on one line (Follow-up, Reviewed, Muted, Open) and smaller catalog and lineage buttons.
+
+## [3.0.7] - 2026-11-19
+
+### Added
+
+- Retirement radar: check several candidates, or all listed ones, and apply follow-up, reviewed, muted or open to them at once.
+
+### Fixed
+
+- Retirement radar: clicking anywhere in a row selects that candidate. Only the item name was clickable, so after marking the first row the detail panel stayed on it.
+
+## [3.0.6] - 2026-11-19
+
+### Fixed
+
+- Retirement radar: the detail panel no longer overflows. The review buttons sat in a `fieldset`, whose default minimum width is its content, so the panel grew past its column; long item names without spaces now wrap, and the search field keeps a usable width.
+
+## [3.0.5] - 2026-11-19
+
+Patch release: no schema or synchronization change, no resync needed.
+
+### Added
+
+- **Retirement radar** tab in Governance Center (#35). Items for human retirement review from combined snapshot evidence: dormant, no downstream consumer (producer types only, complete lineage required), failing runs (at least two, all failed), no owner, no trust metadata (not endorsed, no label, no description) and duplicate name. An item needs two signals including one retirement signal. Each candidate explains its signals with owner, sensitivity, endorsement, lineage, access and recent runs; a signal profile chart, filters (signal, item type, owner, signal count, review state) and CSV and Markdown export are included. Personal review state (follow-up, reviewed, muted) reuses the finding acknowledgement records and survives synchronizations; a reviewed candidate reopens when its signals change. Atlas never claims an item is unused or safe to delete.
+
+## [3.0.4] - 2026-11-19
+
+### Changed
+
+- Incremental synchronization forces a full rescan every 60 days instead of every 7 days (`FULL_RESCAN_INTERVAL_DAYS`). Use **Full** in the scan mode control to rescan earlier.
+
+## [3.0.3] - 2026-11-19
+
+Patch release: the synchronization generation is unchanged, so an incremental sync is enough.
+
+### Fixed
+
+- Definitions, SQL and KQL metadata sections that fail report the real failure cause instead of an earlier benign `endpoint-unsupported` item, as the jobs section does since 3.0.1.
+
+## [3.0.2] - 2026-11-19
+
+Patch release: the synchronization generation is unchanged, so an incremental sync is enough.
+
+### Fixed
+
+- After an incremental sync, KQL schema, KQL properties and report page coverage keep the status recorded when those items were collected, instead of "not applicable" because they were reused.
+
+## [3.0.1] - 2026-11-19
+
+Patch release: the synchronization generation is unchanged, so an incremental sync is enough.
+
+### Fixed
+
+- A single item with a long run history (more than 3 pages of job instances) no longer fails the whole jobs section and blanks the Health pillar. The collector stops after the 3 most recent runs, which Fabric lists first.
+- A failed jobs section reports its real cause instead of an earlier benign `endpoint-unsupported` item.
+- Snapshot row writes retry after fetch-level network errors ("Failed to fetch") (#117).
+- The first sync after the v3 upgrade re-enriches every item once, so Eventstream topology is collected (#115).
+
+## [3.0.0] - 2026-11-18
+
+Fabric Atlas 3.0 runs on the generally available Rayfin 2.0 and adds the governance signals announced at Microsoft Ignite 2026.
+
+### Added
+
+- **Sensitivity downgrade along lineage.** The `sensitivity-downgrade` rule flags an item that carries a weaker label, or no label, than its strictest labelled upstream item (up to 6 hops). One finding per consumer, high from Highly Confidential, medium from Confidential; custom labels and uncollected metadata stay Unknown (#100).
+- **Send the Sync Brief to Teams.** Governance Center > Changes posts the brief as an Adaptive Card 1.5 through the existing `teamsNotify` Function. Unavailable sections say so instead of showing zero, and entry lists shrink until the card fits under 28 KB (#101).
+- **MCP tool `atlas_get_departure_pack`.** The 12th read-only MCP tool returns ownership, orphan risk, blast radius, reassignment candidates and connection ownership for one principal, matched on Entra object ID or user principal name only; display names return `ambiguous` or `unresolved` (#102).
+- **Dormant producers.** The `dormant-producer` rule flags unendorsed or promoted lakehouses, warehouses, semantic models and databases with no recorded downstream item and no activity beyond the inactivity threshold. It replaces `item-inactive` on the same item and needs a complete lineage section (#103).
+- **Eventstream topology.** Eventstream definitions are read with the other definitions: source, stream, operator and destination names and types, plus explicit item and connection IDs. Source and destination items get lineage edges; connection IDs join the Connections view. Operator expressions, properties, endpoints and keys are dropped (#104).
+- **Dataflow Gen1 to upgrade.** Dataflows that the Power BI scanner lists but the Fabric Items API does not are Dataflow Gen1. The `legacy-dataflow-gen1` finding names the downstream models and reports and points to the generally available Upgrade wizard and API (#105).
+- **Fabric app identity.** The governance stage reads `GET /appBackends` and keeps each app's default identity. `app-default-identity` flags `EntireTenant` (high) and personal `User` identities (medium); the Departure Pack and `atlas_get_departure_pack` list apps that run as the departing user; the Catalog drawer shows an **App identity** section (#106).
+- **Data Agent observability.** Policies & AI shows the tenant telemetry switches for Data Agents (operational, user-level, cross-geo), and a finding is raised when user-level telemetry is allowed while an agent reads Confidential sources (#107).
+- **Ignite 2026 item types.** `PostgreSQLDatabase`, `PolicySet`, `Monitoring`, `DeploymentPlan`, `Share`, `ShareSubscription`, `Playbook`, `MirroredOneLake` and `CustomStreamConnector` are registered (60 documented types), with dedicated glyphs for PostgreSQL database and Policy set (#108).
+- **Policy set rules.** With the Fabric policies flag on, Atlas reads each policy set definition (`getDefinition?format=Beta`) and shows the authored rules, scope, conditions and effects in Policies & AI, with activation Unknown. Rule changes appear in Change Center (#109).
+- **Production hardening.** About shows a hardening checklist and a **Copy recommended CSP** button. A test fails when the source or bundle references an origin that the documented CSP does not cover (#110).
+
+### Changed
+
+- Fabric Atlas runs on Rayfin 2.0.1, the generally available release, instead of 1.36.2. The client is built with `RayfinClient.create` and explicit data, functions and browser-session services, and the Functions package uses `@microsoft/fabric-user-data-functions` 2.0.1 (#111).
+- Generated Functions metadata is refreshed with the 2.0 CLI (schema 3.0). It now lists `teamsNotify`, `suggestDescriptions`, `workspaceCollectGovernance` and `tenantCollectConnections`, which the previous file had missed.
+- `AppBackend` maturity is GA. The item family registry is verified on 2026-11-17.
+- The README is shorter: the feature reference moved to a collapsed section.
+
+### Upgrade notes
+
+- No new table or entity. New evidence (Dataflow Gen1, app identities) travels in the existing governance evidence JSON, and Eventstream and policy set projections in item metadata.
+- Deploy with `npx rayfin up`, never `--force`. Every Rayfin package and the Functions worker must be on the same 2.0.x version, or the CLI refuses to generate types or deploy.
+- Republish the `atlas_sync_functions` UDF (`function_app.py`) so the scanner stage reports Dataflow Gen1; until then the generation stays Unknown.
+- Policy set rules need the Contributor role for the Atlas identity on the governance workspace and `VITE_ATLAS_FEATURE_FABRIC_POLICIES=true`. See [installation](docs/installation.md#optional-policy-set-definitions-fabric-policies-preview).
+- Version 3.0 starts a new deployment generation: run a synchronization after the upgrade.
+
 ## [2.9.2] - 2026-11-09
 
 ### Added
@@ -793,7 +967,7 @@ release tag was published.
 
 - Freshly persisted snapshots now retain their deployment identity in memory, preventing Radar from resetting to a baseline after every sync.
 - New Fabric items, including Warehouses, become visible across the application immediately after synchronization.
-- Radar’s non-risky change action now opens the same adjacent snapshots used to calculate its count.
+- Radar's non-risky change action now opens the same adjacent snapshots used to calculate its count.
 
 ## [1.9.0] - 2026-08-30
 
@@ -1076,7 +1250,22 @@ release tag was published.
 - Centralized lineage, object and status colors in the shared theme.
 - Improved keyboard focus, semantic control states, scrollbars and reduced-motion behavior.
 
-[Unreleased]: https://github.com/fredgis/FabricAtlas/compare/v2.9.2...HEAD
+[Unreleased]: https://github.com/fredgis/FabricAtlas/compare/v3.0.14...HEAD
+[3.0.14]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.14
+[3.0.13]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.13
+[3.0.12]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.12
+[3.0.11]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.11
+[3.0.10]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.10
+[3.0.9]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.9
+[3.0.8]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.8
+[3.0.7]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.7
+[3.0.6]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.6
+[3.0.5]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.5
+[3.0.4]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.4
+[3.0.3]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.3
+[3.0.2]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.2
+[3.0.1]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.1
+[3.0.0]: https://github.com/fredgis/FabricAtlas/releases/tag/v3.0.0
 [2.9.2]: https://github.com/fredgis/FabricAtlas/releases/tag/v2.9.2
 [2.9.1]: https://github.com/fredgis/FabricAtlas/releases/tag/v2.9.1
 [2.9.0]: https://github.com/fredgis/FabricAtlas/releases/tag/v2.9.0

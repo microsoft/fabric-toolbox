@@ -1,111 +1,221 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createScoutClient,
-  extractAnswer,
-  extractEvidence,
   isScoutConfigured,
-  scoutBaseUrl,
+  parseRpcResponse,
+  scoutAnswer,
   ScoutError,
+  scoutFabricUrl,
+  scoutMcpUrl,
+  scoutPhase,
+  scoutQuestion,
+  scoutTool,
 } from "./scout";
 import { classifyScoutCell, parseScoutInline, parseScoutMarkdown, scoutLineage, splitScoutLabel, tokenizeSql } from "./scout-markdown";
 
 const endpoint = {
-  workspaceId: "6bf4c521-7412-4e6b-8867-68253bbfb18a",
-  agentId: "e468903e-a1dc-4132-9a36-4559dc258502",
+  workspaceId: "00000000-0000-4000-8000-000000000001",
+  agentId: "00000000-0000-4000-8000-000000000002",
 };
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
+const DEEP_LINK = "https://app.fabric.microsoft.com/groups/w/aiskills/a/stage/published/responses/resp_1/source/mcp";
+
+const TOOLS = [
+  {
+    name: "DataAgent_Atlas_Scout",
+    inputSchema: { type: "object", properties: { userQuestion: { type: "string" } }, required: ["userQuestion"] },
+  },
+];
+
+const ANSWER = {
+  content: [{ type: "text", text: "**208** items" }],
+  structuredContent: { deepLinkUrl: DEEP_LINK },
+  isError: false,
+};
+
+interface Sent {
+  method: string;
+  params: Record<string, unknown>;
+  headers: Record<string, string>;
 }
 
+type Handler = (params: Record<string, unknown>) => unknown;
+
+/** Fake Data Agent MCP endpoint that answers each JSON-RPC method with a handler. */
+function fakeServer(handlers: Record<string, Handler>, sent: Sent[] = []) {
+  return async (url: string, init?: RequestInit): Promise<Response> => {
+    expect(url).toBe(scoutMcpUrl(endpoint));
+    const message = JSON.parse(String(init?.body)) as { id?: number; method: string; params?: Record<string, unknown> };
+    sent.push({ method: message.method, params: message.params ?? {}, headers: init?.headers as Record<string, string> });
+    if (message.id === undefined) return new Response(null, { status: 202 });
+    const handler = handlers[message.method];
+    if (!handler) throw new Error(`unexpected ${message.method}`);
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: handler(message.params ?? {}) }), {
+      headers: { "content-type": "application/json" },
+    });
+  };
+}
+
+const handshake: Record<string, Handler> = {
+  initialize: () => ({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "DataAgent MCP Server" } }),
+  "tools/list": () => ({ tools: TOOLS }),
+};
+
 describe("Atlas Scout configuration", () => {
-  it("requires GUID workspace and agent ids", () => {
+  it("requires GUID workspace and agent ids and targets the agent MCP endpoint", () => {
     expect(isScoutConfigured(endpoint)).toBe(true);
     expect(isScoutConfigured({ workspaceId: endpoint.workspaceId, agentId: "" })).toBe(false);
-    expect(() => scoutBaseUrl({ workspaceId: "x", agentId: "y" })).toThrow(ScoutError);
-    expect(scoutBaseUrl(endpoint)).toBe(
-      `https://api.fabric.microsoft.com/v1/workspaces/${endpoint.workspaceId}/dataagents/${endpoint.agentId}/aiassistant/openai`,
+    expect(() => scoutMcpUrl({ workspaceId: "x", agentId: "y" })).toThrow(ScoutError);
+    expect(scoutMcpUrl(endpoint)).toBe(
+      `https://api.fabric.microsoft.com/v1/mcp/workspaces/${endpoint.workspaceId}/dataagents/${endpoint.agentId}/agent`,
     );
   });
 });
 
-describe("Atlas Scout response parsing", () => {
-  it("reads the latest assistant message", () => {
-    expect(
-      extractAnswer({
-        data: [
-          { role: "assistant", content: [{ type: "text", text: { value: "Latest" } }] },
-          { role: "user", content: [{ type: "text", text: { value: "Q" } }] },
-          { role: "assistant", content: [{ type: "text", text: { value: "Older" } }] },
-        ],
-      }),
-    ).toBe("Latest");
+describe("Atlas Scout MCP messages", () => {
+  it("reads JSON-RPC replies from JSON bodies and event streams", () => {
+    expect(parseRpcResponse('{"jsonrpc":"2.0","id":3,"result":{"ok":true}}', 3)?.result).toEqual({ ok: true });
+    const stream =
+      'event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress","params":{}}\n\n' +
+      'event: message\ndata: {"jsonrpc":"2.0","id":4,"result":{"done":1}}\n\n';
+    expect(parseRpcResponse(stream, 4)?.result).toEqual({ done: 1 });
+    expect(parseRpcResponse(stream, 5)).toBeUndefined();
+    expect(parseRpcResponse("", 1)).toBeUndefined();
   });
 
-  it("collects SQL and result tables in execution order without duplicates", () => {
-    const evidence = extractEvidence({
-      data: [
-        { step_details: { tool_calls: [{ function: { name: "analyze.database.execute", output: "| b |\n|---|\n| 2 |" } }] } },
-        { step_details: { tool_calls: [{ function: { name: "analyze.database.nl2code", output: "# Variation 1\n```sql\nSELECT 2\n```" } }] } },
-        { step_details: { tool_calls: [{ function: { name: "analyze.database.fewshots.matching", output: null } }] } },
-        { step_details: { tool_calls: [{ function: { name: "analyze.database.nl2code", output: "```sql\nSELECT 1\n```\n```sql\nSELECT 2\n```" } }] } },
-      ],
-    });
-    expect(evidence.sql).toEqual(["SELECT 1", "SELECT 2"]);
-    expect(evidence.results).toEqual(["| b |\n|---|\n| 2 |"]);
+  it("finds the question tool and its argument", () => {
+    expect(scoutTool(TOOLS)).toEqual({ tool: "DataAgent_Atlas_Scout", argument: "userQuestion" });
+    expect(scoutTool([{ name: "noop", inputSchema: { properties: { limit: { type: "number" } } } }])).toBeUndefined();
+  });
+
+  it("joins the answer text and keeps only Fabric portal links", () => {
+    expect(scoutAnswer(ANSWER)).toEqual({ text: "**208** items", fabricUrl: DEEP_LINK });
+    expect(scoutAnswer({ content: [] })).toEqual({ text: "Atlas Scout returned no answer." });
+    expect(scoutFabricUrl("https://msit.powerbi.com/groups/x")).toBe("https://msit.powerbi.com/groups/x");
+    expect(scoutFabricUrl("https://example.com/app.fabric.microsoft.com")).toBeUndefined();
+    expect(scoutFabricUrl("http://app.fabric.microsoft.com/x")).toBeUndefined();
+    expect(() => scoutAnswer({ isError: true, content: [{ type: "text", text: "Query failed" }] })).toThrow(
+      "Atlas Scout could not answer: Query failed",
+    );
+  });
+
+  it("carries a bounded copy of the previous exchange with a follow-up question", () => {
+    expect(scoutQuestion("Who owns it?")).toBe("Who owns it?");
+    const followUp = scoutQuestion("Who owns it?", { question: "Lineage of asmdb?", answer: `asmdb feeds ${"x".repeat(3000)}` });
+    expect(followUp).toMatch(/^Context from the previous exchange/);
+    expect(followUp).toContain("Question: Lineage of asmdb?");
+    expect(followUp.endsWith("Follow-up question: Who owns it?")).toBe(true);
+    expect(followUp.length).toBeLessThan(2200);
+  });
+
+  it("maps task status messages to progress phases", () => {
+    expect(scoutPhase("Analyzing your question...", 1)).toBe("thinking");
+    expect(scoutPhase("Analyzing your question...", 2)).toBe("querying");
+    expect(scoutPhase("Running the SQL query", 1)).toBe("querying");
+    expect(scoutPhase("Writing the answer", 1)).toBe("writing");
   });
 });
 
 describe("Atlas Scout client", () => {
-  it("runs the assistant flow and reuses the thread", async () => {
-    const calls: string[] = [];
+  it("opens one MCP session, runs each question as a task and reads the answer", async () => {
+    const sent: Sent[] = [];
     let polls = 0;
     const client = createScoutClient({
       endpoint,
       getToken: async () => "token",
       wait: async () => undefined,
-      fetch: async (url, init) => {
-        const path = new URL(url).pathname.split("/openai")[1];
-        calls.push(`${init?.method} ${path}`);
-        expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer token");
-        if (path === "/assistants") return json({ id: "asst" });
-        if (path === "/threads") return json({ id: "t1" });
-        if (path === "/threads/t1/messages" && init?.method === "POST") return json({ id: "m" });
-        if (path === "/threads/t1/runs") return json({ id: "r1", status: "queued" });
-        if (path === "/threads/t1/runs/r1") return json({ status: ++polls < 3 ? "in_progress" : "completed" });
-        if (path === "/threads/t1/messages") {
-          expect(new URL(url).searchParams.get("order")).toBe("desc");
-          return json({ data: [{ role: "assistant", content: [{ text: { value: "**3** items" } }] }] });
-        }
-        if (path === "/threads/t1/runs/r1/steps") return json({ data: [] });
-        throw new Error(`unexpected ${path}`);
-      },
+      fetch: fakeServer(
+        {
+          ...handshake,
+          "tools/call": () => ({ task: { taskId: "resp_1", status: "working", pollInterval: 5000 } }),
+          "tasks/get": () =>
+            ++polls < 3
+              ? { taskId: "resp_1", status: "working", statusMessage: "Analyzing your question..." }
+              : { taskId: "resp_1", status: "completed", result: ANSWER },
+        },
+        sent,
+      ),
     });
 
     const phases: string[] = [];
     const first = await client.ask("How many items?", undefined, undefined, (phase) => phases.push(phase));
     expect(phases).toEqual(["connecting", "thinking", "querying", "writing"]);
-    expect(first).toEqual({ threadId: "t1", text: "**3** items", evidence: { sql: [], results: [] } });
-    polls = 0;
-    await client.ask("And failing?", first.threadId);
-    expect(calls.filter((call) => call === "POST /assistants")).toHaveLength(1);
-    expect(calls.filter((call) => call === "POST /threads")).toHaveLength(1);
+    expect(first).toEqual({ text: "**208** items", fabricUrl: DEEP_LINK });
+    expect(sent.map((message) => message.method)).toEqual([
+      "initialize",
+      "notifications/initialized",
+      "tools/list",
+      "tools/call",
+      "tasks/get",
+      "tasks/get",
+      "tasks/get",
+    ]);
+    expect(sent[3].params).toMatchObject({
+      name: "DataAgent_Atlas_Scout",
+      arguments: { userQuestion: "How many items?" },
+      task: { ttl: 600_000 },
+    });
+    expect(sent[3].headers).toMatchObject({ Authorization: "Bearer token", "MCP-Protocol-Version": "2025-06-18" });
+
+    polls = 2;
+    await client.ask("And for MSFlix?", { question: "How many items?", answer: first.text });
+    expect(sent.filter((message) => message.method === "initialize")).toHaveLength(1);
+    const followUp = sent.at(-2);
+    expect(followUp?.method).toBe("tools/call");
+    expect(String((followUp?.params.arguments as Record<string, unknown>).userQuestion)).toContain(
+      "Follow-up question: And for MSFlix?",
+    );
   });
 
-  it("surfaces failed runs and access errors clearly", async () => {
+  it("reads the result with tasks/result, and accepts direct answers from servers without tasks", async () => {
+    const sent: Sent[] = [];
+    const viaResult = createScoutClient({
+      endpoint,
+      getToken: async () => "token",
+      wait: async () => undefined,
+      fetch: fakeServer(
+        {
+          ...handshake,
+          "tools/call": () => ({ task: { taskId: "resp_2", status: "working" } }),
+          "tasks/get": () => ({ taskId: "resp_2", status: "completed" }),
+          "tasks/result": () => ANSWER,
+        },
+        sent,
+      ),
+    });
+    await expect(viaResult.ask("Q")).resolves.toEqual({ text: "**208** items", fabricUrl: DEEP_LINK });
+    expect(sent.at(-1)?.method).toBe("tasks/result");
+
+    const direct = createScoutClient({
+      endpoint,
+      getToken: async () => "token",
+      fetch: fakeServer({ ...handshake, "tools/call": () => ANSWER }),
+    });
+    await expect(direct.ask("Q")).resolves.toMatchObject({ text: "**208** items" });
+  });
+
+  it("surfaces failed tasks, protocol errors and access errors clearly", async () => {
     const failing = createScoutClient({
       endpoint,
       getToken: async () => "token",
       wait: async () => undefined,
-      fetch: async (url) => {
-        const path = new URL(url).pathname.split("/openai")[1];
-        if (path === "/assistants") return json({ id: "asst" });
-        if (path === "/threads") return json({ id: "t1" });
-        if (path === "/threads/t1/runs") return json({ id: "r1", status: "failed", last_error: null });
-        return json({});
+      fetch: fakeServer({
+        ...handshake,
+        "tools/call": () => ({ task: { taskId: "resp_3", status: "working" } }),
+        "tasks/get": () => ({ taskId: "resp_3", status: "failed", statusMessage: "The data source is unavailable." }),
+      }),
+    });
+    await expect(failing.ask("Q")).rejects.toThrow("Atlas Scout could not answer: The data source is unavailable.");
+
+    const protocolError = createScoutClient({
+      endpoint,
+      getToken: async () => "token",
+      fetch: async (_url, init) => {
+        const { id } = JSON.parse(String(init?.body)) as { id: number };
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32603, message: "Agent unavailable" } }));
       },
     });
-    await expect(failing.ask("Q")).rejects.toThrow("Atlas Scout run failed.");
+    await expect(protocolError.ask("Q")).rejects.toThrow("Atlas Scout request failed: Agent unavailable");
 
     const forbidden = createScoutClient({
       endpoint,
@@ -113,6 +223,70 @@ describe("Atlas Scout client", () => {
       fetch: async () => new Response("denied", { status: 403 }),
     });
     await expect(forbidden.ask("Q")).rejects.toMatchObject({ status: 403, message: expect.stringMatching(/access/) });
+  });
+
+  it("opens a new session after a failed handshake", async () => {
+    let attempts = 0;
+    const server = fakeServer({ ...handshake, "tools/call": () => ANSWER });
+    const client = createScoutClient({
+      endpoint,
+      getToken: async () => "token",
+      fetch: async (url, init) => {
+        const { method } = JSON.parse(String(init?.body)) as { method: string };
+        if (method === "initialize" && ++attempts === 1) return new Response("busy", { status: 503 });
+        return server(url, init);
+      },
+    });
+    await expect(client.ask("Q")).rejects.toMatchObject({ status: 503 });
+    await expect(client.ask("Q")).resolves.toMatchObject({ text: "**208** items" });
+    expect(attempts).toBe(2);
+  });
+});
+
+describe("Atlas Scout stop and timeout", () => {
+  it("cancels the task when the user stops", async () => {
+    const sent: Sent[] = [];
+    const controller = new AbortController();
+    const client = createScoutClient({
+      endpoint,
+      getToken: async () => "token",
+      wait: async (_milliseconds, signal) => {
+        controller.abort();
+        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      },
+      fetch: fakeServer(
+        {
+          ...handshake,
+          "tools/call": () => ({ task: { taskId: "resp_4", status: "working" } }),
+          "tasks/cancel": () => ({ taskId: "resp_4", status: "cancelled" }),
+        },
+        sent,
+      ),
+    });
+    await expect(client.ask("Q", undefined, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await vi.waitFor(() =>
+      expect(sent.some((message) => message.method === "tasks/cancel" && message.params.taskId === "resp_4")).toBe(true),
+    );
+  });
+
+  it("cancels a task that runs past the timeout", async () => {
+    const sent: Sent[] = [];
+    const client = createScoutClient({
+      endpoint,
+      getToken: async () => "token",
+      wait: async () => undefined,
+      timeoutMs: -1,
+      fetch: fakeServer(
+        {
+          ...handshake,
+          "tools/call": () => ({ task: { taskId: "resp_5", status: "working" } }),
+          "tasks/cancel": () => ({ taskId: "resp_5", status: "cancelled" }),
+        },
+        sent,
+      ),
+    });
+    await expect(client.ask("Q")).rejects.toThrow("did not answer in time");
+    await vi.waitFor(() => expect(sent.some((message) => message.method === "tasks/cancel")).toBe(true));
   });
 });
 
@@ -246,121 +420,6 @@ describe("scoutLineage", () => {
     ])!;
     expect(graph.edges).toHaveLength(2);
     expect(graph.nodes.map((node) => node.layer)).toEqual([0, 1]);
-  });
-});
-
-describe("Atlas Scout stop and resume", () => {
-  it("cancels the run on stop and moves to a fresh thread if the old run is still active", async () => {
-    const calls: string[] = [];
-    const client = createScoutClient({
-      endpoint,
-      getToken: async () => "token",
-      wait: async (_ms, signal) => {
-        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      },
-      fetch: async (url, init) => {
-        const path = new URL(url).pathname.split("/openai")[1];
-        calls.push(`${init?.method} ${path}`);
-        if (path === "/assistants") return json({ id: "asst" });
-        if (path === "/threads") return json({ id: "t2" });
-        if (path === "/threads/t1/messages") return json({ error: { message: "Can't add messages to thread_t1 while a run run_r1 is active." } }, 400);
-        if (path === "/threads/t2/messages" && init?.method === "POST") return json({ id: "m" });
-        if (path.endsWith("/runs")) return json({ id: "r1", status: "queued" });
-        if (path.endsWith("/cancel")) return json({ status: "cancelling" });
-        if (path.endsWith("/runs/r1")) return json({ status: "completed" });
-        if (path === "/threads/t2/messages") return json({ data: [{ role: "assistant", content: [{ text: { value: "ok" } }] }] });
-        if (path.endsWith("/steps")) return json({ data: [] });
-        if (init?.method === "DELETE") return json({});
-        throw new Error(`unexpected ${path}`);
-      },
-    });
-    const answer = await client.ask("Again", "t1");
-    expect(answer.threadId).toBe("t2");
-    expect(calls).toContain("DELETE /threads/t1");
-
-    calls.length = 0;
-    const controller = new AbortController();
-    const pending = client.ask("Stop me", "t2", controller.signal, (phase) => {
-      if (phase === "thinking") controller.abort();
-    });
-    await expect(pending).rejects.toThrow();
-    expect(calls).toContain("POST /threads/t2/runs/r1/cancel");
-  });
-});
-
-describe("Atlas Scout stale runs", () => {
-  it("cancels a stale run and retries in a fresh thread on a new conversation", async () => {
-    const calls: string[] = [];
-    let threads = 0;
-    const client = createScoutClient({
-      endpoint,
-      getToken: async () => "token",
-      wait: async () => undefined,
-      fetch: async (url, init) => {
-        const path = new URL(url).pathname.split("/openai")[1];
-        calls.push(`${init?.method} ${path}`);
-        if (path === "/assistants") return json({ id: "asst" });
-        if (path === "/threads") return json({ id: `t${++threads}` });
-        if (path === "/threads/t1/messages") return json({ error: { message: "Can't add messages to thread_t1 while a run run_old is active." } }, 400);
-        if (path === "/threads/t2/messages" && init?.method === "POST") return json({ id: "m" });
-        if (path.endsWith("/runs")) return json({ id: "r2", status: "queued" });
-        if (path.endsWith("/cancel")) return json({ status: "cancelling" });
-        if (path.endsWith("/runs/r2")) return json({ status: "completed" });
-        if (path === "/threads/t2/messages") return json({ data: [{ role: "assistant", content: [{ text: { value: "ok" } }] }] });
-        if (path.endsWith("/steps")) return json({ data: [] });
-        if (init?.method === "DELETE") return json({});
-        throw new Error(`unexpected ${path}`);
-      },
-    });
-    const answer = await client.ask("First question");
-    expect(answer).toMatchObject({ threadId: "t2", text: "ok" });
-    expect(calls).toContain("POST /threads/t1/runs/run_old/cancel");
-  });
-
-  it("continues in a fresh thread when the conversation thread is gone", async () => {
-    let threads = 0;
-    const client = createScoutClient({
-      endpoint,
-      getToken: async () => "token",
-      wait: async () => undefined,
-      fetch: async (url, init) => {
-        const path = new URL(url).pathname.split("/openai")[1];
-        if (path === "/assistants") return json({ id: "asst" });
-        if (path === "/threads") return json({ id: `t${++threads}` });
-        if (path === "/threads/old/messages") return json({ error: { message: "Thread not found" } }, 404);
-        if (path === "/threads/t1/messages" && init?.method === "POST") return json({ id: "m" });
-        if (path.endsWith("/runs")) return json({ id: "r1", status: "queued" });
-        if (path.endsWith("/runs/r1")) return json({ status: "completed" });
-        if (path === "/threads/t1/messages") return json({ data: [{ role: "assistant", content: [{ text: { value: "ok" } }] }] });
-        if (path.endsWith("/steps")) return json({ data: [] });
-        throw new Error(`unexpected ${path}`);
-      },
-    });
-    await expect(client.ask("Next question", "old")).resolves.toMatchObject({ threadId: "t1", text: "ok" });
-  });
-
-  it("asks once more when the service loses its own tool call", async () => {
-    let threads = 0;
-    const client = createScoutClient({
-      endpoint,
-      getToken: async () => "token",
-      wait: async () => undefined,
-      fetch: async (url, init) => {
-        const path = new URL(url).pathname.split("/openai")[1];
-        if (path === "/assistants") return json({ id: "asst" });
-        if (path === "/threads") return json({ id: `t${++threads}` });
-        if (path.endsWith("/messages") && init?.method === "POST") return json({ id: "m" });
-        if (path === "/threads/t1/runs") return json({ id: "r1", status: "queued" });
-        if (path === "/threads/t2/runs") return json({ id: "r2", status: "queued" });
-        if (path.endsWith("/runs/r1"))
-          return json({ status: "failed", last_error: { message: "Status code NotFound: OpenAI request to 'openai/threads/t1/runs/r1/submit_tool_outputs' failed." } });
-        if (path.endsWith("/runs/r2")) return json({ status: "completed" });
-        if (path === "/threads/t2/messages") return json({ data: [{ role: "assistant", content: [{ text: { value: "ok" } }] }] });
-        if (path.endsWith("/steps")) return json({ data: [] });
-        throw new Error(`unexpected ${path}`);
-      },
-    });
-    await expect(client.ask("Question")).resolves.toMatchObject({ threadId: "t2", text: "ok" });
   });
 });
 

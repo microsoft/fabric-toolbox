@@ -6,8 +6,6 @@ import {
   ArrowUpRight,
   BadgeCheck,
   Check,
-  Code2,
-  Copy,
   Database,
   Eye,
   Globe,
@@ -23,7 +21,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import type { ScoutEvidence, ScoutPhase } from "../scout";
+import type { ScoutPhase } from "../scout";
 import { useScoutChat, type ScoutChatTurn } from "../scout-chat-context";
 import {
   classifyScoutCell,
@@ -503,71 +501,17 @@ function ScoutAnswerText({ text, compact = false }: { text: string; compact?: bo
   );
 }
 
-function Evidence({ evidence }: { evidence: ScoutEvidence }) {
-  const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState<number | null>(null);
-  if (!evidence.sql.length && !evidence.results.length) return null;
-  const copy = (sql: string, index: number) => {
-    void navigator.clipboard?.writeText(sql).then(() => {
-      setCopied(index);
-      window.setTimeout(() => setCopied(null), 1500);
-    });
-  };
+function FabricAnswerLink({ href }: { href: string }) {
   return (
-    <div className="rounded-lg border border-border bg-muted/20">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-s px-m py-s text-left text-200 font-semibold text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <Code2 className="icon-size-100 text-fabric-purple" aria-hidden="true" />
-        Evidence
-        <span className="rounded-full bg-fabric-purple/10 px-s text-100 text-fabric-purple">
-          {evidence.sql.length} SQL
-        </span>
-        {evidence.results.length > 0 && (
-          <span className="rounded-full bg-fabric-teal/10 px-s text-100 text-fabric-teal">
-            {evidence.results.length} result{evidence.results.length > 1 ? "s" : ""}
-          </span>
-        )}
-        <motion.span className="ml-auto" animate={{ rotate: open ? 90 : 0 }} aria-hidden="true">
-          <ArrowUpRight className="icon-size-100" />
-        </motion.span>
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            className="overflow-hidden"
-          >
-            <div className="flex flex-col gap-m border-t border-border p-m">
-              {evidence.sql.map((sql, index) => (
-                <div key={`sql-${index}`} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => copy(sql, index)}
-                    className="absolute right-s top-s inline-flex items-center gap-xxs rounded-md border border-border bg-card px-s py-[2px] text-100 hover:bg-accent"
-                  >
-                    {copied === index ? <Check className="icon-size-100 text-status-healthy" /> : <Copy className="icon-size-100" />}
-                    {copied === index ? "Copied" : "Copy"}
-                  </button>
-                  <pre className="max-w-full overflow-x-auto rounded-md border border-border bg-background p-m pr-[84px] font-mono text-100 leading-200">
-                    <SqlCode sql={sql} />
-                  </pre>
-                </div>
-              ))}
-              {evidence.results.map((table, index) => (
-                <ScoutAnswerText key={`result-${index}`} text={table} />
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-xxs self-start rounded-md text-200 font-semibold text-primary hover:underline"
+    >
+      <ArrowUpRight className="icon-size-100" aria-hidden="true" />
+      Open this answer in Fabric
+    </a>
   );
 }
 
@@ -652,7 +596,7 @@ function TurnList({ turns, compact = false }: { turns: ScoutChatTurn[]; compact?
             {turn.answer !== undefined ? (
               <Card className={cn("flex flex-col gap-m", compact ? "p-m text-200" : "p-l")}>
                 <ScoutAnswerText text={turn.answer} compact={compact} />
-                {turn.evidence && <Evidence evidence={turn.evidence} />}
+                {turn.fabricUrl && <FabricAnswerLink href={turn.fabricUrl} />}
                 {turn.durationMs !== undefined && (
                   <span className="text-100 text-muted-foreground">
                     Answered in {(turn.durationMs / 1000).toFixed(1)}s from the Atlas store
@@ -816,8 +760,8 @@ export function ScoutView() {
                 transition={{ delay: 0.38 }}
                 className="max-w-[640px] text-300 leading-400 text-muted-foreground"
               >
-                Ask governance questions in plain language. Scout queries the Atlas store, explains what it
-                found across Health, Protect and Trust, and shows the SQL behind every answer.
+                Ask governance questions in plain language. Scout queries the Atlas store and explains what it
+                found across Health, Protect and Trust.
               </motion.p>
             )}
           </motion.div>

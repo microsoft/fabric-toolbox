@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
-// The SDK is installed only in the Functions package; import its enum module directly.
-import { AudienceType } from "../../rayfin/functions/node_modules/@microsoft/fabric-user-data-functions/dist/types/connection.js";
+// The SDK is installed only in the Functions package; import it from that package.
+import { AudienceType } from "../../rayfin/functions/node_modules/@microsoft/fabric-user-data-functions";
 import {
   SQL_CATALOG_QUERIES,
   SqlDriverError,
@@ -373,7 +373,7 @@ describe("SQL metadata identity and audience boundary", () => {
     const fn = metadata.functions.find((candidate) => candidate.functionName === "workspaceCollectSqlMetadata");
     expect(fn?.contextAudiences).toEqual(["Fabric", "Sql"]);
     expect(fn?.delegateParameters).toEqual([
-      expect.objectContaining({ name: "ctx", type: "RayfinContext<AtlasSchema, AudienceType.Fabric | AudienceType.Sql>" }),
+      expect.objectContaining({ name: "ctx", type: "RayfinContext" }),
       expect.objectContaining({ name: "protocolVersion", type: "1" }),
       expect.objectContaining({ name: "workspaceId", type: "SyncUuidInput" }),
       expect.objectContaining({ name: "items", type: "SqlMetadataItemsInput", hasDefault: false }),
@@ -1156,6 +1156,18 @@ describe("SQL metadata permission, throttling, timeout and cancellation", () => 
     expect(itemStatus(throttled, SQL_DB)).toEqual({ status: "failed", code: "rate-limited" });
     expect(itemStatus(throttled, WAREHOUSE)).toEqual({ status: "failed", code: "not-attempted" });
     expect(sql.connects).toEqual([]);
+  });
+
+  it("reports the section failure code rather than an earlier unsupported item", async () => {
+    const envelope = await collect(
+      routes({
+        [SQL_DB_URL]: () => json({}, { status: 404 }),
+        [WAREHOUSE_URL]: () => json({}, { status: 403 }),
+      }),
+      [{ id: SQL_DB, type: "SQLDatabase" }, { id: WAREHOUSE, type: "Warehouse" }],
+    ).result;
+    expect(itemStatus(envelope, SQL_DB)).toEqual({ status: "unsupported", code: "endpoint-unsupported" });
+    expect(envelope.sections.sqlProperties).toEqual({ status: "failed", code: "authorization-failed" });
   });
 
   it("enforces the deadline, the SQL operation budget and the REST request budget", async () => {

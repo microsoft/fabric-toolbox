@@ -16,7 +16,7 @@ export const REPOSITORY_URL =
 
 export const APP_VERSION =
   (import.meta.env.VITE_APP_VERSION as string | undefined) ??
-  "2.9.2";
+  "3.0.14";
 
 export const BUILD_COMMIT =
   (import.meta.env.VITE_APP_BUILD_COMMIT as string | undefined) ?? "development";
@@ -28,7 +28,7 @@ export const BUILD_DATE =
 export const SNAPSHOT_CONTRACT_ID = "snapshot-v1";
 export const RAYFIN_SDK_VERSION =
   (import.meta.env.VITE_RAYFIN_SDK_VERSION as string | undefined) ??
-  "1.36.2";
+  "2.0.1";
 export const FUNCTIONS_API_VERSION = "1";
 
 export const DEPLOYMENT_ID =
@@ -56,6 +56,255 @@ export function sameDeploymentGeneration(
 }
 
 export const RELEASES: AtlasRelease[] = [
+  {
+    version: "3.0.14",
+    date: "2026-12-08",
+    title: "Atlas Scout finds items by name in any case",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "Atlas Scout found no item when a name was typed in another case. The agent reads the SQL analytics endpoint of the Atlas database, which compares text case by case, so \"asmdb datalake\" did not find the lakehouse asmDBLake.",
+          "A type word in the question (data lake, warehouse, report) narrows the search to that item type, and a lakehouse is used before its SQL endpoint of the same name.",
+          "Searches such as measures containing \"sales\" or tenant settings for service principals now also find matches written in another case.",
+        ],
+      },
+      {
+        title: "Upgrade",
+        items: [
+          "Publish the updated agent with fabric/data-agent/atlas-scout/provision.py. No schema or synchronization change, no resync needed.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.13",
+    date: "2026-12-08",
+    title: "Atlas Scout answers again",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "Atlas Scout: Fabric retired the Assistants API that Scout used, so every question failed with a 410 error. Scout now calls the Data Agent through its MCP endpoint.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "A follow-up question carries a short copy of the previous question and answer, because the MCP endpoint keeps no conversation.",
+          "The endpoint no longer returns the SQL steps and result rows. The Evidence panel is replaced by a link that opens the same answer in Fabric.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.12",
+    date: "2026-11-19",
+    title: "Atlas Insights across workspaces",
+    sections: [
+      {
+        title: "Changed",
+        items: [
+          "Atlas Insights: every chart now follows the Domain and Workspace filters. With All, items by type, access, lineage, retirement signals, job runs, owners and the snapshot trend add up all synchronized workspaces, not just the active one.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.11",
+    date: "2026-11-19",
+    title: "Atlas Insights tile text",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "Atlas Insights: the tile value no longer draws over its title. Its line-height utility resolved to 0px in the theme.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.10",
+    date: "2026-11-19",
+    title: "Atlas Insights filters and polish",
+    sections: [
+      {
+        title: "Added",
+        items: [
+          "Atlas Insights: Domain and Workspace filters, both All by default. Detail charts use the active workspace and explain when the filter excludes it.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "Atlas Insights: tiles no longer overlap their title and value, charts draw at their real width with uniform 10–11 px text, the projection band only appears with at least three snapshots, and the menu entry no longer carries a New badge.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.9",
+    date: "2026-11-19",
+    title: "Atlas Insights",
+    sections: [
+      {
+        title: "Added",
+        items: [
+          "Atlas Insights in the left menu: a charts-only governance dashboard (posture, findings, items, jobs, labels, trend with projection, pillars, workspaces, domains, access, lineage, retirement signals, job calendar, owners and connectors). Empty or unknown evidence is shown as a ghost or hatched chart, never as zero.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "Map & lineage minimap: the viewport rectangle follows zoom and scrolling, a click or drag in the minimap moves the view, and the minimap and zoom controls stay visible when the map scrolls horizontally.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.8",
+    date: "2026-11-19",
+    title: "Clearer retirement radar selection",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "Retirement radar: the inspected row has a green bar and checked rows a blue background, with a hint explaining both.",
+          "Retirement radar: compact review buttons on one line (Follow-up, Reviewed, Muted, Open) and smaller catalog and lineage buttons.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.7",
+    date: "2026-11-19",
+    title: "Retirement radar bulk review",
+    sections: [
+      {
+        title: "Added",
+        items: [
+          "Retirement radar: check several candidates, or all listed ones, and mark them follow-up, reviewed, muted or open at once.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "Retirement radar: clicking anywhere in a row selects that candidate, so another row can be marked after the first one.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.6",
+    date: "2026-11-19",
+    title: "Retirement radar layout",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "Retirement radar: the detail panel no longer overflows with long item names, long run lists or the review buttons, and the search field keeps a usable width.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.5",
+    date: "2026-11-19",
+    title: "Retirement radar",
+    sections: [
+      {
+        title: "Added",
+        items: [
+          "Retirement radar in Governance Center: items for human retirement review from combined evidence (dormant, no downstream consumer, failing runs, no owner, no trust metadata, duplicate name), with a per-signal explanation, a signal profile chart, filters, CSV and Markdown export, and personal follow-up, reviewed and mute states. It never claims an item is unused or safe to delete.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.4",
+    date: "2026-11-19",
+    title: "Fewer forced full scans",
+    sections: [
+      {
+        title: "Changed",
+        items: [
+          "Incremental synchronization forces a full rescan every 60 days instead of every 7 days.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.3",
+    date: "2026-11-19",
+    title: "Accurate failure causes in collection status",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "Definitions, SQL and KQL metadata sections that fail now report the real failure cause instead of an earlier benign unsupported item.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.2",
+    date: "2026-11-19",
+    title: "Accurate coverage after incremental syncs",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "After an incremental sync, KQL schema, KQL properties and report page coverage keep the status from when those items were collected instead of showing \"not applicable\" because they were reused.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.1",
+    date: "2026-11-19",
+    title: "Reliable job health on busy workspaces",
+    sections: [
+      {
+        title: "Fixed",
+        items: [
+          "A single item with a long run history no longer fails the whole jobs section and blanks the Health pillar: only the 3 most recent runs are read.",
+          "A failed jobs section now reports its real cause instead of an earlier benign unsupported item.",
+          "Snapshot row writes retry after fetch-level network errors (\"Failed to fetch\").",
+          "The first sync after the v3 upgrade re-enriches every item once, so Eventstream topology is collected.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.0",
+    date: "2026-11-18",
+    title: "Rayfin GA and Ignite 2026",
+    sections: [
+      {
+        title: "Added",
+        items: [
+          "Sensitivity downgrade along lineage: a consumer with a weaker label than its strictest upstream source is flagged.",
+          "Send the Sync Brief to Teams from Governance Center > Changes.",
+          "MCP tool atlas_get_departure_pack, matched on object ID or user principal name only.",
+          "Dormant producers: idle data stores and models that feed nothing in the synchronized scope.",
+          "Eventstream topology: sources and destinations become lineage, connections join the Connections view.",
+          "Dataflow Gen1 to upgrade, with the downstream models and reports.",
+          "Fabric app default identity in the Catalog drawer, findings and the departure pack.",
+          "Data Agent observability tenant switches in Policies & AI.",
+          "Ignite 2026 item types, including PostgreSQL database and Policy set.",
+          "Policy set rules (Preview, behind the Fabric policies flag) with activation Unknown.",
+          "Production hardening checklist and recommended CSP in About.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "Runs on Rayfin 2.0.1 (generally available).",
+          "Fabric apps (AppBackend) are marked GA.",
+        ],
+      },
+    ],
+  },
   {
     version: "2.9.2",
     date: "2026-11-09",

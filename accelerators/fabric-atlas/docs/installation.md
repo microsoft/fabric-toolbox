@@ -16,7 +16,8 @@ compatibility gaps.
 
 - Microsoft Fabric capacity
 - Fabric Apps enabled for the target users
-- Rayfin CLI 1.36.2
+- Rayfin CLI 2.0.1 (Rayfin GA); every `@microsoft/rayfin-*` package and
+  `@microsoft/fabric-user-data-functions` must use the same version
 - Permission to create items in the target workspace
 - One Entra SPA registration for delegated compatibility calls
 - Fabric Administrator support for the Power BI metadata scanner settings
@@ -234,6 +235,55 @@ and 50 targets per request; suggestions are reviewed before use.
 
 The configured URL is the published `sync_all` endpoint. Atlas derives the
 `sync_compatibility` and rollback endpoints from the same trusted UDF origin.
+
+### Production hardening (Fabric app settings)
+
+After the first deployment, a Fabric administrator applies three settings.
+Atlas shows the same checklist and a **Copy recommended CSP** button in
+**About**:
+
+1. **Strict Content Security Policy.** Fabric does not accept a custom policy:
+   the tenant setting **Enforce a strict content security policy for
+   static-hosted Fabric Apps (preview)** (`EnforceStrictCspForStaticHostedFabricApps`)
+   applies a fixed policy that allows Fabric, Power BI and AppBackend
+   endpoints only. **Keep it off for Atlas users.** Tested on 2026-11-18: with
+   the setting on, synchronization fails with `post_request_failed` because the
+   policy blocks the MSAL token requests to `login.microsoftonline.com`. Atlas
+   otherwise calls only the Fabric API, the Rayfin host
+   (`*.pbidedicated.windows.net`) and the UDF host
+   (`*.userdatafunctions.fabric.microsoft.com`) and bundles every asset. The
+   copied policy is the equivalent Atlas policy for a reverse proxy or a
+   security review; see [Architecture](architecture.md#fabric-app-hardening).
+2. **Item identity.** Run the app under a dedicated service principal or item
+   identity, not a personal account or the entire tenant. Atlas raises an
+   `app-default-identity` finding otherwise.
+3. **Secure Embed.** Allow embedding only in the Fabric portal and Teams.
+   Sign-in still uses a popup or redirect to `login.microsoftonline.com`.
+
+Then sign in, run a synchronization, open Atlas Scout and a chart view to
+confirm nothing is blocked (browser console: no `Content-Security-Policy`
+violations).
+
+### Optional: policy set definitions (Fabric policies, Preview)
+
+With `VITE_ATLAS_FEATURE_FABRIC_POLICIES=true`, the synchronization reads the
+authored rules of every `PolicySet` item through
+`POST /v1/workspaces/{id}/policySets/{id}/getDefinition?format=Beta`. This
+Preview API requires **read and write** permission on the policy set, so the
+Atlas application identity (the Fabric connection used by the Rayfin
+Functions) must hold the **Contributor** role on the workspace that holds the
+policy sets:
+
+1. In Fabric, open the governance workspace that contains the policy sets.
+2. Select **Manage access** > **Add people or groups**.
+3. Add the Atlas application identity (or a security group that contains it)
+   with the **Contributor** role.
+
+Atlas only reads the definition; it never updates or deletes a policy set.
+Without the role, each policy set is reported as `unsupported`
+(`read-write-permission-required`) and the sync continues. The `Beta` format is
+provided by Microsoft for evaluation and may change. Activation is not part of
+the definition, so Atlas shows it as Unknown.
 
 ## 8. Publish the compatibility UDF
 

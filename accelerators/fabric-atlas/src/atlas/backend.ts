@@ -78,7 +78,7 @@ export type SyncProgressReporter = (progress: number, stage: string) => void;
 
 type Row = Record<string, unknown>;
 const SNAPSHOT_WRITE_BATCH_SIZE = 8;
-const SNAPSHOT_WRITE_RETRY_DELAYS_MS = [1_000, 3_000, 8_000];
+const SNAPSHOT_WRITE_RETRY_DELAYS_MS = [1_000, 3_000, 8_000, 15_000];
 const SYNC_RUN_UPDATE_RETRY_DELAYS_MS = [0, 100, 400];
 const PERSISTED_TEXT_LIMITS = {
   reference: {
@@ -247,6 +247,11 @@ function isRetryableSnapshotWriteError(error: unknown): boolean {
       snapshotWriteErrorMessage(error),
     ) ||
     /HTTP (?:Error )?(?:408|429|5\d\d)\b/i.test(
+      snapshotWriteErrorMessage(error),
+    ) ||
+    // Gateway throttling or resets reach the browser without CORS headers,
+    // so the Rayfin SDK only reports a fetch-level network error.
+    /Network error|Failed to fetch|NetworkError when attempting|Load failed/i.test(
       snapshotWriteErrorMessage(error),
     )
   );
@@ -2849,6 +2854,37 @@ export async function loadFromDb(
   }
   return null;
   });
+}
+
+/**
+ * Read of a workspace's latest validated snapshot for Atlas Insights (no sync
+ * runs or comments), plus the trend points read from the snapshot markers only.
+ * Returns null when the workspace has no validated snapshot.
+ */
+export async function loadInsightSnapshotFromDb(
+  isPreview: boolean,
+  targetWorkspaceId: string,
+): Promise<{ data: AtlasData; trend: SnapshotSummary[] } | null> {
+  if (isPreview) return null;
+  const data = await dataApi();
+  const wid = workspaceId(targetWorkspaceId);
+  const read = readerFor(data);
+  const markers = trustedMarkers(await readTrustedWorkspaceMarkers(read, wid), wid);
+  for (const marker of markers) {
+    const markerWriter = realText(marker.writerEmail);
+    if (!markerWriter) continue;
+    try {
+      const rows = await readSnapshotRows(read, wid, String(marker.snapshotId), false, markerWriter);
+      const catalog = catalogFromRows(marker, rows);
+      const trend = markers
+        .map((entry) => snapshotSummaryFromManifest(entry))
+        .filter((entry): entry is SnapshotSummary => !!entry);
+      return { data: { ...catalog, comments: [], syncRuns: [] }, trend };
+    } catch (error) {
+      console.warn("[atlas] insights snapshot unavailable", marker.snapshotId, error);
+    }
+  }
+  return null;
 }
 
 export async function loadHistoricalSnapshotFromDb(

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ATLAS_CONFIG } from "./config";
 import { acquireScoutToken } from "./live-sync";
-import { createScoutClient, isScoutConfigured, ScoutError, type ScoutClient } from "./scout";
+import { createScoutClient, isScoutConfigured, ScoutError, type ScoutClient, type ScoutExchange } from "./scout";
 import { ScoutChatContext, type ScoutChat, type ScoutChatTurn } from "./scout-chat-context";
 import { useAtlas } from "./store";
 
@@ -16,14 +16,14 @@ function errorMessage(error: unknown, aborted: boolean): string {
   return error instanceof Error ? error.message : "Atlas Scout failed.";
 }
 
-/** Owns the Atlas Scout conversation so the tab and the floating dock share one thread. */
+/** Owns the Atlas Scout conversation so the tab and the floating dock share it. */
 export function ScoutChatProvider({ children }: { children: ReactNode }) {
   const { currentUser, isPreview } = useAtlas();
   const configured = isScoutConfigured({ workspaceId: ATLAS_CONFIG.scoutWorkspaceId, agentId: ATLAS_CONFIG.scoutAgentId });
   const [turns, setTurns] = useState<ScoutChatTurn[]>([]);
   const [busy, setBusy] = useState(false);
   const [dockOpen, setDockOpen] = useState(false);
-  const threadRef = useRef<string | undefined>(undefined);
+  const previousRef = useRef<ScoutExchange | undefined>(undefined);
   const abortRef = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const nextId = useRef(1);
@@ -45,8 +45,7 @@ export function ScoutChatProvider({ children }: { children: ReactNode }) {
   useEffect(
     () => () => {
       abortRef.current?.abort();
-      if (threadRef.current) void client?.endThread(threadRef.current);
-      threadRef.current = undefined;
+      previousRef.current = undefined;
     },
     [client],
   );
@@ -65,9 +64,9 @@ export function ScoutChatProvider({ children }: { children: ReactNode }) {
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        const answer = await client.ask(text, threadRef.current, controller.signal, (phase) => update({ phase }));
-        threadRef.current = answer.threadId;
-        update({ answer: answer.text, evidence: answer.evidence, durationMs: clockNow() - startedAt });
+        const answer = await client.ask(text, previousRef.current, controller.signal, (phase) => update({ phase }));
+        previousRef.current = { question: text, answer: answer.text };
+        update({ answer: answer.text, fabricUrl: answer.fabricUrl, durationMs: clockNow() - startedAt });
       } catch (error) {
         update({ error: errorMessage(error, controller.signal.aborted) });
       } finally {
@@ -83,12 +82,11 @@ export function ScoutChatProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
-    if (threadRef.current) void client?.endThread(threadRef.current);
-    threadRef.current = undefined;
+    previousRef.current = undefined;
     busyRef.current = false;
     setTurns([]);
     setBusy(false);
-  }, [client]);
+  }, []);
 
   const value = useMemo<ScoutChat>(
     () => ({ available: client !== null, configured, turns, busy, ask, stop, reset, dockOpen, setDockOpen }),

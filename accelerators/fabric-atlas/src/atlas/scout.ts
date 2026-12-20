@@ -1,25 +1,39 @@
-// Client for the Atlas Scout Fabric Data Agent (OpenAI Assistants-compatible
-// endpoint). v1 calls the agent with the signed-in user's delegated token and
-// no row-level filtering: every synchronized workspace is visible.
+// Client for the Atlas Scout Fabric Data Agent through its MCP endpoint (JSON-RPC
+// over streamable HTTP). Fabric retired the OpenAI Assistants-compatible endpoint
+// in 2026. v1 calls the agent with the signed-in user's delegated token and no
+// row-level filtering: every synchronized workspace is visible.
 
-const API_VERSION = "2024-05-01-preview";
+import { APP_VERSION } from "./release";
+
+const PROTOCOL_VERSION = "2025-06-18";
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ACTIVE_RUN_STATUSES = new Set(["queued", "in_progress", "requires_action", "cancelling"]);
+const FABRIC_PORTAL_HOST = /(^|\.)(fabric\.microsoft\.com|powerbi\.com)$/i;
+const TASK_TTL_MS = 600_000;
+const MIN_POLL_MS = 1_000;
+const MAX_POLL_MS = 5_000;
+// The endpoint keeps no conversation: a follow-up carries the previous exchange.
+const CONTEXT_QUESTION_CHARS = 400;
+const CONTEXT_ANSWER_CHARS = 1_500;
+
+export type ScoutPhase = "connecting" | "thinking" | "querying" | "writing";
+
+const PHASE_ORDER: readonly ScoutPhase[] = ["connecting", "thinking", "querying", "writing"];
 
 export interface ScoutEndpoint {
   workspaceId: string;
   agentId: string;
 }
 
-export interface ScoutEvidence {
-  sql: string[];
-  results: string[];
+export interface ScoutAnswer {
+  text: string;
+  /** This answer in the Fabric portal. */
+  fabricUrl?: string;
 }
 
-export interface ScoutAnswer {
-  threadId: string;
-  text: string;
-  evidence: ScoutEvidence;
+/** Previous question and answer, sent with a follow-up question. */
+export interface ScoutExchange {
+  question: string;
+  answer: string;
 }
 
 export class ScoutError extends Error {
@@ -32,79 +46,139 @@ export class ScoutError extends Error {
   }
 }
 
+type Json = Record<string, unknown>;
+
+function record(value: unknown): Json {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {};
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function clip(value: string, max: number): string {
+  const flat = value.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
 export function isScoutConfigured(endpoint: Partial<ScoutEndpoint>): endpoint is ScoutEndpoint {
   return GUID.test(endpoint.workspaceId ?? "") && GUID.test(endpoint.agentId ?? "");
 }
 
-export function scoutBaseUrl(endpoint: ScoutEndpoint): string {
+export function scoutMcpUrl(endpoint: ScoutEndpoint): string {
   if (!isScoutConfigured(endpoint)) {
     throw new ScoutError("Atlas Scout is not configured.");
   }
-  return `https://api.fabric.microsoft.com/v1/workspaces/${endpoint.workspaceId}/dataagents/${endpoint.agentId}/aiassistant/openai`;
+  return `https://api.fabric.microsoft.com/v1/mcp/workspaces/${endpoint.workspaceId}/dataagents/${endpoint.agentId}/agent`;
 }
 
-export function scoutUrl(base: string, path: string, query: Record<string, string> = {}): string {
-  const params = new URLSearchParams({ "api-version": API_VERSION, ...query });
-  return `${base}${path}?${params.toString()}`;
+/** Question sent to the agent; a follow-up carries the previous exchange. */
+export function scoutQuestion(question: string, previous?: ScoutExchange): string {
+  if (!previous) return question;
+  return [
+    "Context from the previous exchange in this conversation:",
+    `Question: ${clip(previous.question, CONTEXT_QUESTION_CHARS)}`,
+    `Answer: ${clip(previous.answer, CONTEXT_ANSWER_CHARS)}`,
+    "",
+    `Follow-up question: ${question}`,
+  ].join("\n");
 }
 
-interface MessageList {
-  data?: Array<{
-    role?: string;
-    content?: Array<{ type?: string; text?: { value?: string } }>;
-  }>;
+/** Link to an answer in the Fabric portal; any other host is dropped. */
+export function scoutFabricUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && FABRIC_PORTAL_HOST.test(url.hostname) ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-/** Latest assistant answer from a messages list ordered newest first. */
-export function extractAnswer(messages: MessageList): string {
-  const latest = messages.data?.find((message) => message.role === "assistant");
-  return (latest?.content ?? [])
-    .map((part) => part.text?.value ?? "")
-    .filter(Boolean)
+/** The tool that answers questions, and the name of its question argument. */
+export function scoutTool(tools: unknown): { tool: string; argument: string } | undefined {
+  for (const entry of Array.isArray(tools) ? tools : []) {
+    const tool = record(entry);
+    const schema = record(tool.inputSchema);
+    const properties = record(schema.properties);
+    const required = Array.isArray(schema.required)
+      ? schema.required.filter((name): name is string => typeof name === "string")
+      : [];
+    const argument = [...required, ...Object.keys(properties)].find((name) => record(properties[name]).type === "string");
+    if (typeof tool.name === "string" && tool.name && argument) return { tool: tool.name, argument };
+  }
+  return undefined;
+}
+
+/** Answer of a tools/call result. */
+export function scoutAnswer(result: unknown): ScoutAnswer {
+  const value = record(result);
+  const answer = (Array.isArray(value.content) ? value.content : [])
+    .map(record)
+    .filter((part) => part.type === "text" && typeof part.text === "string")
+    .map((part) => String(part.text))
     .join("\n\n")
     .trim();
+  if (value.isError === true) {
+    throw new ScoutError(answer ? `Atlas Scout could not answer: ${clip(answer, 300)}` : "Atlas Scout could not answer.");
+  }
+  const fabricUrl = scoutFabricUrl(record(value.structuredContent).deepLinkUrl);
+  return { text: answer || "Atlas Scout returned no answer.", ...(fabricUrl ? { fabricUrl } : {}) };
 }
 
-interface RunStepList {
-  data?: Array<{
-    step_details?: {
-      tool_calls?: Array<{ function?: { name?: string; output?: string | null } }>;
-    };
-  }>;
+/** Progress phase suggested by a task status message. */
+export function scoutPhase(statusMessage: string | undefined, polls: number): ScoutPhase {
+  if (statusMessage && /writ|summar|compos|format/i.test(statusMessage)) return "writing";
+  if (statusMessage && /quer|sql|execut|retriev|fetch/i.test(statusMessage)) return "querying";
+  return polls >= 2 ? "querying" : "thinking";
 }
 
-/** Generated SQL and result tables of a run, in execution order. */
-export function extractEvidence(steps: RunStepList): ScoutEvidence {
-  const sql: string[] = [];
-  const results: string[] = [];
-  for (const step of [...(steps.data ?? [])].reverse()) {
-    for (const call of step.step_details?.tool_calls ?? []) {
-      const name = call.function?.name ?? "";
-      const output = call.function?.output ?? "";
-      if (!output) continue;
-      if (name === "analyze.database.nl2code") {
-        for (const match of output.matchAll(/```sql\s*([\s\S]*?)```/gi)) {
-          const query = match[1].trim();
-          if (query && !sql.includes(query)) sql.push(query);
-        }
-      } else if (name === "analyze.database.execute" && output.trim().startsWith("|")) {
-        const table = output.trim();
-        if (!results.includes(table)) results.push(table);
-      }
+interface RpcReply {
+  result?: unknown;
+  error?: { message?: unknown };
+}
+
+/** JSON-RPC response with the given id, from a JSON body or a server-sent event stream. */
+export function parseRpcResponse(body: string, id: number): RpcReply | undefined {
+  const trimmed = body.trim();
+  if (!trimmed) return undefined;
+  const payloads =
+    trimmed.startsWith("{") || trimmed.startsWith("[")
+      ? [trimmed]
+      : trimmed
+          .replace(/\r\n?/g, "\n")
+          .split("\n\n")
+          .map((event) =>
+            event
+              .split("\n")
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice("data:".length).trimStart())
+              .join("\n"),
+          )
+          .filter(Boolean);
+  for (const payload of payloads.reverse()) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(payload);
+    } catch {
+      continue;
+    }
+    for (const message of Array.isArray(parsed) ? parsed : [parsed]) {
+      const reply = record(message);
+      if (reply.id === id) return reply as RpcReply;
     }
   }
-  return { sql, results };
+  return undefined;
 }
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
-
-export type ScoutPhase = "connecting" | "thinking" | "querying" | "writing";
 
 export interface ScoutClientOptions {
   endpoint: ScoutEndpoint;
   getToken: (signal?: AbortSignal) => Promise<string>;
   fetch?: FetchLike;
   wait?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
+  /** Poll interval when the server suggests none. */
   pollIntervalMs?: number;
   timeoutMs?: number;
 }
@@ -127,8 +201,6 @@ function abortableWait(milliseconds: number, signal?: AbortSignal): Promise<void
   });
 }
 
-const TRANSIENT_RUN_FAILURE = /run failed: .*(server_error|status code (NotFound|InternalServerError|BadGateway|ServiceUnavailable|GatewayTimeout))/i;
-
 export function scoutErrorMessage(status: number, body: string): string {
   if (status === 401) return "Your session cannot call Atlas Scout. Sign in again and consent to DataAgent.Execute.All.";
   if (status === 403) return "You do not have access to the Atlas Scout Data Agent. Ask a workspace admin to share it with you.";
@@ -138,147 +210,168 @@ export function scoutErrorMessage(status: number, body: string): string {
   return `Atlas Scout request failed (${status})${detail ? `: ${detail}` : "."}`;
 }
 
+function taskFailure(task: Json): string {
+  if (task.status === "cancelled") return "Atlas Scout cancelled the question.";
+  if (task.status === "input_required") return "Atlas Scout needs more detail. Rephrase the question.";
+  const message = text(task.statusMessage);
+  return `Atlas Scout could not answer${message ? `: ${clip(message, 200)}` : "."}`;
+}
+
+interface Session {
+  protocolVersion: string;
+  sessionId?: string;
+  tool: string;
+  argument: string;
+}
+
+type Connection = Pick<Session, "protocolVersion" | "sessionId">;
+
 export function createScoutClient(options: ScoutClientOptions) {
-  const base = scoutBaseUrl(options.endpoint);
+  const url = scoutMcpUrl(options.endpoint);
   const doFetch: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
   const wait = options.wait ?? abortableWait;
-  const pollIntervalMs = options.pollIntervalMs ?? 1500;
+  const pollIntervalMs = options.pollIntervalMs ?? 2_000;
   // An item question (owner, health, impact, access, findings) runs 4-5 SQL steps of ~30 s each.
   const timeoutMs = options.timeoutMs ?? 300_000;
-  let assistantId: string | undefined;
+  let session: Promise<Session> | undefined;
+  let nextId = 1;
 
-  async function call<T>(
-    method: string,
-    path: string,
-    body?: unknown,
+  async function post(
+    message: Json,
+    connection: Partial<Connection>,
     signal?: AbortSignal,
-    query?: Record<string, string>,
-  ): Promise<T> {
+  ): Promise<{ body: string; sessionId?: string }> {
     const token = await options.getToken(signal);
-    const response = await doFetch(scoutUrl(base, path, query), {
-      method,
+    const response = await doFetch(url, {
+      method: "POST",
       signal,
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "MCP-Protocol-Version": connection.protocolVersion ?? PROTOCOL_VERSION,
+        ...(connection.sessionId ? { "Mcp-Session-Id": connection.sessionId } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: JSON.stringify(message),
     });
+    const body = await response.text().catch(() => "");
     if (!response.ok) {
-      throw new ScoutError(scoutErrorMessage(response.status, await response.text().catch(() => "")), response.status);
+      // A server that ended the session answers 404: the next question opens a new one.
+      if (connection.sessionId && response.status === 404) session = undefined;
+      throw new ScoutError(scoutErrorMessage(response.status, body), response.status);
     }
-    const text = await response.text();
-    return (text ? JSON.parse(text) : {}) as T;
+    return { body, sessionId: response.headers.get("mcp-session-id") ?? undefined };
+  }
+
+  async function request(
+    method: string,
+    params: Json,
+    connection: Partial<Connection>,
+    signal?: AbortSignal,
+  ): Promise<{ result: Json; sessionId?: string }> {
+    const id = nextId++;
+    const { body, sessionId } = await post({ jsonrpc: "2.0", id, method, params }, connection, signal);
+    const reply = parseRpcResponse(body, id);
+    if (!reply) throw new ScoutError("Atlas Scout returned an unreadable response.");
+    if (reply.error) {
+      throw new ScoutError(`Atlas Scout request failed: ${clip(String(reply.error.message ?? "unknown error"), 200)}`);
+    }
+    return { result: record(reply.result), sessionId };
+  }
+
+  function connect(signal?: AbortSignal): Promise<Session> {
+    session ??= (async () => {
+      const initialized = await request(
+        "initialize",
+        {
+          protocolVersion: PROTOCOL_VERSION,
+          capabilities: {},
+          clientInfo: { name: "fabric-atlas-scout", version: APP_VERSION },
+        },
+        {},
+        signal,
+      );
+      const connection: Connection = {
+        protocolVersion: text(initialized.result.protocolVersion) ?? PROTOCOL_VERSION,
+        ...(initialized.sessionId ? { sessionId: initialized.sessionId } : {}),
+      };
+      await post({ jsonrpc: "2.0", method: "notifications/initialized" }, connection, signal);
+      const target = scoutTool((await request("tools/list", {}, connection, signal)).result.tools);
+      if (!target) throw new ScoutError("The Atlas Scout Data Agent offers no question tool.");
+      return { ...connection, ...target };
+    })().catch((error: unknown) => {
+      session = undefined;
+      throw error;
+    });
+    return session;
   }
 
   async function ask(
     question: string,
-    threadId?: string,
+    previous?: ScoutExchange,
     signal?: AbortSignal,
     onPhase?: (phase: ScoutPhase) => void,
   ): Promise<ScoutAnswer> {
     const content = question.trim();
     if (!content) throw new ScoutError("Ask Atlas Scout a question.");
-    onPhase?.("connecting");
-    assistantId ??= (await call<{ id: string }>("POST", "/assistants", { model: "not used" }, signal)).id;
-    let thread = threadId ?? (await call<{ id: string }>("POST", "/threads", {}, signal)).id;
-    for (let retry = 0; ; retry += 1) {
-      let run: { id: string; status: string } | undefined;
-      for (let attempt = 0; !run; attempt += 1) {
-        try {
-          await call("POST", `/threads/${thread}/messages`, { role: "user", content }, signal);
-          run = await call<{ id: string; status: string }>(
-            "POST",
-            `/threads/${thread}/runs`,
-            { assistant_id: assistantId },
-            signal,
-          );
-        } catch (error) {
-          // A stopped or stale run can stay active on a thread, even a brand new one handed back by the
-          // service: cancel it and continue in a fresh thread.
-          // A thread that expired or was cleaned up answers 404: continue in a fresh thread too.
-          const active = error instanceof ScoutError ? /\b(run_[\w-]+)\b[^.]*\bis active/i.exec(error.message) : null;
-          const vanished = error instanceof ScoutError && error.status === 404;
-          if ((!active && !vanished) || attempt >= 2) throw error;
-          const stale = thread;
-          if (active) {
-            void call("POST", `/threads/${stale}/runs/${active[1]}/cancel`)
-              .catch(() => undefined)
-              .then(() => endThread(stale));
-          }
-          if (attempt > 0) await wait(pollIntervalMs, signal);
-          thread = (await call<{ id: string }>("POST", "/threads", {}, signal)).id;
+    let reached = -1;
+    const advance = (phase: ScoutPhase) => {
+      const index = PHASE_ORDER.indexOf(phase);
+      if (index > reached) {
+        reached = index;
+        onPhase?.(phase);
+      }
+    };
+    advance("connecting");
+    const current = await connect(signal);
+    const created = await request(
+      "tools/call",
+      {
+        name: current.tool,
+        arguments: { [current.argument]: scoutQuestion(content, previous) },
+        // Run as an MCP task: an answer can take minutes, and Stop cancels it.
+        task: { ttl: TASK_TTL_MS },
+      },
+      current,
+      signal,
+    );
+    const task = record(created.result.task);
+    const taskId = text(task.taskId);
+    if (!taskId) {
+      // A server without task support answers the call directly.
+      advance("writing");
+      return scoutAnswer(created.result);
+    }
+    const cancel = () => {
+      void request("tasks/cancel", { taskId }, current).catch(() => undefined);
+    };
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      advance("thinking");
+      const deadline = Date.now() + timeoutMs;
+      let state = task;
+      for (let polls = 1; state.status === "working"; polls += 1) {
+        if (Date.now() > deadline) {
+          cancel();
+          throw new ScoutError("Atlas Scout did not answer in time. Try a narrower question.");
         }
+        const suggested = typeof state.pollInterval === "number" && state.pollInterval > 0 ? state.pollInterval : pollIntervalMs;
+        await wait(Math.min(MAX_POLL_MS, Math.max(MIN_POLL_MS, suggested)), signal);
+        state = (await request("tasks/get", { taskId }, current, signal)).result;
+        advance(scoutPhase(text(state.statusMessage), polls));
       }
-      const cancelRun = () => {
-        void call("POST", `/threads/${thread}/runs/${run.id}/cancel`).catch(() => undefined);
-      };
-      signal?.addEventListener("abort", cancelRun, { once: true });
-      try {
-        return await waitForAnswer(thread, run, signal, onPhase);
-      } catch (error) {
-        // The service sometimes loses its own tool call ("submit_tool_outputs ... NotFound"): ask once more.
-        const transient = error instanceof ScoutError && TRANSIENT_RUN_FAILURE.test(error.message);
-        if (!transient || retry > 0 || signal?.aborted) throw error;
-        thread = (await call<{ id: string }>("POST", "/threads", {}, signal)).id;
-      } finally {
-        signal?.removeEventListener("abort", cancelRun);
-      }
-    }
-  }
-
-  async function waitForAnswer(
-    thread: string,
-    run: { id: string; status: string },
-    signal?: AbortSignal,
-    onPhase?: (phase: ScoutPhase) => void,
-  ): Promise<ScoutAnswer> {
-    onPhase?.("thinking");
-    const deadline = Date.now() + timeoutMs;
-    let polls = 0;
-    let status = run.status;
-    let failure: string | undefined;
-    while (ACTIVE_RUN_STATUSES.has(status)) {
-      if (Date.now() > deadline) {
-        throw new ScoutError("Atlas Scout did not answer in time. Try a narrower question.");
-      }
-      await wait(pollIntervalMs, signal);
-      const current = await call<{ status: string; last_error?: { message?: string } | null }>(
-        "GET",
-        `/threads/${thread}/runs/${run.id}`,
-        undefined,
-        signal,
+      if (state.status !== "completed") throw new ScoutError(taskFailure(state));
+      advance("writing");
+      const inline = record(state.result);
+      return scoutAnswer(
+        Array.isArray(inline.content) ? inline : (await request("tasks/result", { taskId }, current, signal)).result,
       );
-      status = current.status;
-      polls += 1;
-      if (polls === 2) onPhase?.("querying");
-      failure = current.last_error?.message ?? undefined;
-    }
-    if (status !== "completed") {
-      throw new ScoutError(`Atlas Scout run ${status}${failure ? `: ${failure}` : "."}`);
-    }
-    onPhase?.("writing");
-    const messages = await call<MessageList>("GET", `/threads/${thread}/messages`, undefined, signal, { order: "desc" });
-    let evidence: ScoutEvidence = { sql: [], results: [] };
-    try {
-      evidence = extractEvidence(
-        await call<RunStepList>("GET", `/threads/${thread}/runs/${run.id}/steps`, undefined, signal),
-      );
-    } catch (error) {
-      if (signal?.aborted) throw error;
-    }
-    return { threadId: thread, text: extractAnswer(messages) || "Atlas Scout returned no answer.", evidence };
-  }
-
-  async function endThread(threadId: string): Promise<void> {
-    try {
-      await call("DELETE", `/threads/${threadId}`);
-    } catch {
-      // Threads expire on their own; cleanup is best effort.
+    } finally {
+      signal?.removeEventListener("abort", cancel);
     }
   }
 
-  return { ask, endThread };
+  return { ask };
 }
 
 export type ScoutClient = ReturnType<typeof createScoutClient>;

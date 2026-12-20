@@ -4,6 +4,7 @@ import type { AssetObjectKind } from "./catalog-objects";
 
 export type Tab =
   | "overview"
+  | "insights"
   | "map"
   | "external"
   | "catalog"
@@ -24,7 +25,8 @@ export type GovernanceSection =
   | "coverage"
   | "posture"
   | "policies-ai"
-  | "tenant-settings";
+  | "tenant-settings"
+  | "retirement";
 
 export type WorkspaceSection =
   | "workspace"

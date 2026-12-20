@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { ScoutEvidence, ScoutPhase } from "./scout";
+import type { ScoutPhase } from "./scout";
 
 export interface ScoutChatTurn {
   id: number;
@@ -7,7 +7,8 @@ export interface ScoutChatTurn {
   phase: ScoutPhase;
   startedAt: number;
   answer?: string;
-  evidence?: ScoutEvidence;
+  /** The answer in the Fabric portal. */
+  fabricUrl?: string;
   error?: string;
   durationMs?: number;
 }
