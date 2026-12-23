@@ -30,7 +30,7 @@ These assets should be treated as examples that you can use to create the soluti
 
 ## Samples
 - [Open Mirroring](./samples/open-mirroring)
-- [Advanced Data Pipeline Scheduleing Specific_Day](./samples/Advanced_Data_Pipeline_Scheduleing_Specific_Day)
+- [Advanced Data Pipeline Scheduling Specific Day](./samples/advanced_data_pipeline_scheduling_specific_day)
 - [Polling Storage Event Trigger](./samples/polling-storage-even-trigger)
 - [Notebook: Refresh tables in SQL Endpoint](./samples/notebook-refresh-tables-in-sql-endpoint)
 - [Visualizing Linked Table Dataflows](./samples/visualizing-linked-table-dataflows)
