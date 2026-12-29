@@ -1,0 +1,62 @@
+name: Bug report
+description: Report something that isn't working as expected
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this.
+
+        **Before you submit:** remove secrets, connection strings, tenant IDs and customer data from text, logs and screenshots. To report a security vulnerability, follow [SECURITY.md](https://github.com/microsoft/fabric-toolbox/blob/main/SECURITY.md) instead of opening an issue.
+  - type: input
+    id: asset
+    attributes:
+      label: Asset
+      description: Name or path of the tool, accelerator, script, sample or monitoring solution.
+      placeholder: monitoring/fabric-cost-analysis
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the exact error message, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Share what applies to the asset you're using.
+      value: |
+        - Asset version or commit:
+        - Fabric capacity SKU and region:
+        - Operating system:
+        - PowerShell, Python or Power BI Desktop version:
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste the relevant output. This field is formatted as code automatically.
+      render: text
+    validations:
+      required: false
