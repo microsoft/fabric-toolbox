@@ -64,7 +64,7 @@ function Get-FabricKQLDatabaseDefinition {
             Write-FabricLog -Message "Authentication token is valid." -Level Debug
 
             # Construct the API endpoint URI with filtering logic
-            $apiEndpointURI = "{0}/workspaces/{1}/KQLDatabases/{2}/getDefinition" -f $FabricConfig.BaseUrl, $WorkspaceId, $KQLDatabaseId
+            $apiEndpointURI = "{0}/workspaces/{1}/KQLDatabases/{2}/getDefinition" -f $script:FabricAuthContext.BaseUrl, $WorkspaceId, $KQLDatabaseId
             if ($KQLDatabaseFormat) {
                 $apiEndpointURI = "{0}?format={1}" -f $apiEndpointURI, $KQLDatabaseFormat
             }
@@ -73,7 +73,7 @@ function Get-FabricKQLDatabaseDefinition {
             # Make the API request
             $apiParams = @{
                 BaseURI = $apiEndpointURI
-                Headers = $FabricConfig.FabricHeaders
+                Headers = $script:FabricAuthContext.FabricHeaders
                 Method = 'Post'
             }
             $response = Invoke-FabricAPIRequest @apiParams
