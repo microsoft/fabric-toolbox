@@ -167,7 +167,7 @@ function New-FabricOneLakeShortcut {
         # Construct the API endpoint URI
         $apiEndpointURI = "{0}/workspaces/{1}/items/{2}/shortcuts" -f $script:FabricAuthContext.BaseUrl, $WorkspaceId, $ItemId
         if ($ShortcutConflictPolicy) {
-            $apiEndpointURI = "$apiEndpointURI?shortcutConflictPolicy=$ShortcutConflictPolicy"
+            $apiEndpointURI = "{0}?shortcutConflictPolicy={1}" -f $apiEndpointURI, $ShortcutConflictPolicy
         }
         Write-FabricLog -Message "API Endpoint: $apiEndpointURI" -Level Debug
 
@@ -204,9 +204,9 @@ function New-FabricOneLakeShortcut {
         Write-FabricLog -Message "Request Body: $bodyJson" -Level Debug
 
         # Make the API request when confirmed
-        $target = "Item '$ItemId' in workspace '$WorkspaceId'"
+        $shouldProcessTarget = "Item '$ItemId' in workspace '$WorkspaceId'"
         $action = "Create OneLake Shortcut '$ShortcutName'"
-        if ($PSCmdlet.ShouldProcess($target, $action)) {
+        if ($PSCmdlet.ShouldProcess($shouldProcessTarget, $action)) {
             $apiParams = @{
                 BaseURI = $apiEndpointURI
                 Headers = $script:FabricAuthContext.FabricHeaders
