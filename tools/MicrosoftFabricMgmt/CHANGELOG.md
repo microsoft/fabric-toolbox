@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   — e.g. `platform.workspaceNetworkingPolicy.definitions.json`, connections, deploymentPipelines,
   gitIntegration, externaldatasharing — so the body/response schemas for those operations are
   durably resolvable during validation. 15 nested files fetched (platform, admin, eventstream), 0 failures.
+- **`New-FabricOneLakeShortcut`**: the cmdlet always failed before sending the request, because the `ShouldProcess`
+  description was assigned to `$target`, which is the `[ValidateSet()]` parameter `-Target`. `-ShortcutConflictPolicy`
+  also produced an invalid URI. Both are fixed.
 - **`scripts/sync-test-expected-params.ps1` idempotency**: a second run no longer corrupts
   test files. Previously the `param()`-insert fallback ran whenever the regex replacement
   produced no change — including the already-synced case — so re-running duplicated the
