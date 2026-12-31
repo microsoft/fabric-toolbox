@@ -66,10 +66,10 @@ function Update-FabricKQLDashboardDefinition {
         Write-FabricLog -Message "Authentication token is valid." -Level Debug
 
         # Construct the API endpoint URI with filtering logic
-        $apiEndpointURI = "{0}/workspaces/{1}/KQLDashboards/{2}/updateDefinition" -f $FabricConfig.BaseUrl, $WorkspaceId, $KQLDashboardId
+        $apiEndpointURI = "{0}/workspaces/{1}/KQLDashboards/{2}/updateDefinition" -f $script:FabricAuthContext.BaseUrl, $WorkspaceId, $KQLDashboardId
         if ($KQLDashboardPathPlatformDefinition) {
             # Append the query parameter correctly
-            $apiEndpointURI = "$apiEndpointURI?updateMetadata=true"
+            $apiEndpointURI = "{0}?updateMetadata=true" -f $apiEndpointURI
         }
         Write-FabricLog -Message "API Endpoint: $apiEndpointURI" -Level Debug
 
@@ -121,7 +121,7 @@ function Update-FabricKQLDashboardDefinition {
         # Make the API request
         $apiParams = @{
             BaseURI = $apiEndpointURI
-            Headers = $FabricConfig.FabricHeaders
+            Headers = $script:FabricAuthContext.FabricHeaders
             Method = 'Post'
             Body = $bodyJson
         }

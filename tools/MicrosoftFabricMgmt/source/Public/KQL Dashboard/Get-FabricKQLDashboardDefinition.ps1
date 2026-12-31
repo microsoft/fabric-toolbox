@@ -62,7 +62,7 @@ function Get-FabricKQLDashboardDefinition {
             Write-FabricLog -Message "Authentication token is valid." -Level Debug
 
             # Construct the API endpoint URI with filtering logic
-            $apiEndpointURI = "{0}/workspaces/{1}/kqlDashboards/{2}/getDefinition" -f $FabricConfig.BaseUrl, $WorkspaceId, $KQLDashboardId
+            $apiEndpointURI = "{0}/workspaces/{1}/kqlDashboards/{2}/getDefinition" -f $script:FabricAuthContext.BaseUrl, $WorkspaceId, $KQLDashboardId
             if ($KQLDashboardFormat) {
                 $apiEndpointURI = "{0}?format={1}" -f $apiEndpointURI, $KQLDashboardFormat
             }
@@ -71,7 +71,7 @@ function Get-FabricKQLDashboardDefinition {
             # Make the API request
             $apiParams = @{
                 BaseURI = $apiEndpointURI
-                Headers = $FabricConfig.FabricHeaders
+                Headers = $script:FabricAuthContext.FabricHeaders
                 Method = 'Post'
             }
             $response = Invoke-FabricAPIRequest @apiParams

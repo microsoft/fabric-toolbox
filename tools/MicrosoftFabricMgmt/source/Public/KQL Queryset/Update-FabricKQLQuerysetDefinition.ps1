@@ -67,10 +67,10 @@ function Update-FabricKQLQuerysetDefinition {
         Write-FabricLog -Message "Authentication token is valid." -Level Debug
 
         # Construct the API endpoint URI with filtering logic
-        $apiEndpointURI = "{0}/workspaces/{1}/kqlQuerysets/{2}/updateDefinition" -f $FabricConfig.BaseUrl, $WorkspaceId, $KQLQuerysetId
+        $apiEndpointURI = "{0}/workspaces/{1}/kqlQuerysets/{2}/updateDefinition" -f $script:FabricAuthContext.BaseUrl, $WorkspaceId, $KQLQuerysetId
         if ($KQLQuerysetPathPlatformDefinition) {
             # Append query parameter correctly
-            $apiEndpointURI = "$apiEndpointURI?updateMetadata=true"
+            $apiEndpointURI = "{0}?updateMetadata=true" -f $apiEndpointURI
         }
         Write-FabricLog -Message "API Endpoint: $apiEndpointURI" -Level Debug
 
@@ -122,7 +122,7 @@ function Update-FabricKQLQuerysetDefinition {
         # Make the API request
         $apiParams = @{
             BaseURI = $apiEndpointURI
-            Headers = $FabricConfig.FabricHeaders
+            Headers = $script:FabricAuthContext.FabricHeaders
             Method = 'Post'
             Body = $bodyJson
         }
