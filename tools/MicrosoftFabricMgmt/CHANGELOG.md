@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `displayName` while the admin API returns `name`; filtering is now server-side via the `name` query
   parameter. Use the named filters (`-CapacityId`/`-WorkspaceName`/`-WorkspaceType`/`-State`/
   `-EncryptionStatus`) or pipe to `Where-Object`/`Select-Object` for client-side work.
+- **KQL Dashboard, KQL Database and KQL Queryset cmdlets**: eight cmdlets still read the base URL (and seven of them
+  the headers) from the removed `$FabricConfig` variable, so requests had no host and no authorization header. They now use
+  `$script:FabricAuthContext`. The three `Update-*Definition` cmdlets also build the `updateMetadata=true` query string
+  correctly when a platform definition is supplied.
 - **`scripts/Update-FabricAPISpecsCache.ps1`**: now auto-discovers and downloads the nested
   `./definitions/{name}.json` files each swagger `$ref`s (cached as `{spec}.{name}.definitions.json`)
   — e.g. `platform.workspaceNetworkingPolicy.definitions.json`, connections, deploymentPipelines,
