@@ -54,7 +54,7 @@
                         "requestMethod": "GET",
                         "paginationRules": {
                             "supportRFC5988": "true",
-                            "AbsoluteUrl": "$.$.continuationUri"
+                            "AbsoluteUrl": "$.continuationUri"
                         },
                         "datasetSettings": {
                             "annotations": [],
