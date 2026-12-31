@@ -341,7 +341,7 @@
                         "requestInterval": "00.00:00:00.010",
                         "requestMethod": "GET",
                         "paginationRules": {
-                            "AbsoluteUrl": "$.$.continuationUri"
+                            "AbsoluteUrl": "$.continuationUri"
                         },
                         "datasetSettings": {
                             "annotations": [],
